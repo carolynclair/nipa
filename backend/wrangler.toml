@@ -1,0 +1,12 @@
+name = "nipa-backend"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+CHAT_MODEL = "claude-opus-5-5"
+REFLECT_MODEL = "claude-opus-5-5"
+
+# Secrets (set with `npx wrangler secret put NAME`):
+#   ANTHROPIC_API_KEY  - your Claude API key
+#   APP_TOKEN          - a long random string; the phone app sends it in X-App-Token

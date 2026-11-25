@@ -1,1 +1,4 @@
 art/candidates/
+node_modules/
+.wrangler/
+.dev.vars

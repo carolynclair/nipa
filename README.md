@@ -1,3 +1,76 @@
 # Nipa
 
-Nipa: a Rika companion app for Android, personal project.
+A personal Android companion app: Rika, a girl from a 1983 mountain village, lives in a little room on your phone. She knows nothing about our world until you teach her, remembers what you tell her, and her room fills up with things she has learned.
+
+Personal, non-commercial project. Rika is inspired by a character from *Higurashi*; the art here is generated for personal use only and isn't for sharing or publishing.
+
+## What's in here
+
+| Folder | What it is |
+| --- | --- |
+| `app/` | Flutter app (Android). Rika's animated room, chat, and on-device memory. |
+| `backend/` | Cloudflare Worker that holds the Claude API key and talks to Claude. |
+| `art/` | Source art (Rika sprites, rooms). The app's copies live in `app/assets/`. |
+
+## Phase 0 prototype: what works
+
+- **Rika is alive:** she breathes, blinks every few seconds, flaps her mouth while talking, and hops when you tap her.
+- **Her face follows what she says:** each reply carries a hidden tag (calm, happy, curious, surprised) that picks the expression.
+- **Her room follows your clock:** morning, sunset and night backgrounds, with matching light on her.
+- **She remembers:** after every few messages (and when you leave the app) the conversation is turned into memories on the phone: what she was taught and how well she understands it (level 1-5), facts about you, your interests, and a diary line.
+- **She's genuinely curious:** she asks one real follow-up about what you care about, and her questions get smarter as her understanding levels rise. After each talk she notes up to 2 things she still wonders about, and opens your next visit with one ("I was thinking while you were gone...").
+- **She stays in her world:** anything modern she hasn't been taught, she genuinely doesn't know, and asks you about it.
+- **Her room grows from real interest:** one mention unlocks nothing. A topic has to keep coming up, across several talks on different days, before something appears: a computer magazine, then her own old beige PC ("Nipaaa~! I have a computer too now!"), then a modern one much later; a sticky note about PDFs, a penguin plushie for Linux, pinned notes for any other topic, fairy lights after a month. Each item pops in with a sparkle and Rika shows it off. Items use simple hand-drawn stand-ins until their generated art is added to `app/assets/items/` (see `itemsWithArt` in `app/lib/room_items.dart`).
+- **Demo mode:** with no backend configured, the app runs with canned replies so you can try it right away.
+
+## Run it
+
+### 1. The app in demo mode
+
+Needs the [Flutter SDK](https://docs.flutter.dev/get-started/install/linux/android) and Android Studio's SDK (or just the command-line tools).
+
+```
+cd app
+flutter pub get
+flutter run            # phone plugged in with USB debugging on
+```
+
+To build an installable APK: `flutter build apk --release`, then copy `app/build/app/outputs/flutter-apk/app-release.apk` to the phone.
+
+### 2. The backend (real Rika)
+
+Needs a [Cloudflare](https://dash.cloudflare.com/sign-up) account (free plan is fine) and a Claude API key from the [Claude Console](https://platform.claude.com).
+
+```
+cd backend
+npm install
+npx wrangler login
+npx wrangler secret put ANTHROPIC_API_KEY   # paste your Claude key
+npx wrangler secret put APP_TOKEN           # paste a long random string (e.g. `openssl rand -hex 24`)
+npx wrangler deploy                         # prints https://nipa-backend.<you>.workers.dev
+```
+
+Then run the app pointed at it:
+
+```
+cd app
+flutter run --dart-define=NIPA_URL=https://nipa-backend.YOUR-NAME.workers.dev --dart-define=NIPA_TOKEN=the-same-random-string
+```
+
+The key never goes on the phone; the app only knows the Worker address and its token.
+
+**Model:** both chat and memory extraction use `claude-opus-5-5` at low effort, set in `backend/wrangler.toml` (`CHAT_MODEL`, `REFLECT_MODEL`). Switching `REFLECT_MODEL` to `claude-haiku-5-5` makes the background memory step much cheaper. Refusal fallbacks are on (`fallbacks: "default"`), so a declined request is retried server-side on another model.
+
+## Tests
+
+```
+cd app && flutter test          # memory rules, room unlocks, sprites, demo chat flow
+cd backend && npm test          # prompt building, reply/state parsing, reflection parsing
+```
+
+## Next steps
+
+1. Sharp room art at full resolution (morning, sunset, night) and art for each room item, placed in slots.
+2. More expressions and pixel-aligned blink/talk frames for every expression (inpainting in ComfyUI).
+3. "While you were away" studies: on app open, Rika studies a topic you care about and leaves a diary entry and a question.
+4. Finding files on the phone (Phase 3) and the PC bridge (Phase 4). See the plan doc.
