@@ -8,10 +8,22 @@ Personal, non-commercial project. Rika is inspired by a character from *Higurash
 
 | Folder | What it is |
 | --- | --- |
-| `app/` | Flutter app (Android). Rika's animated room, chat, and on-device memory. |
+| `app/` | Flutter app (Android). 3D Rika in her room, chat, and on-device memory. |
+| `app/assets/viewer/` | The 3D Rika viewer (three.js + three-vrm, bundled so it works offline). The app shows it in a WebView; it also runs in a browser: serve the repo root (`python -m http.server 8765`) and open http://127.0.0.1:8765/app/assets/viewer/ |
+| `tools/` | `recolor_standin.py`: recolours pixiv's sample VRM into the Rika-coloured stand-in. |
 | `backend/` | Cloudflare Worker that holds the Claude API key and talks to Claude. |
 | `art/` | Source art. Rooms (768x1344) and Rika's frames: each differs from `rika_base.png` only in the eyes or mouth, so frames swap in place. `art/sprites/` has them cut out. Made locally with ComfyUI + NoobAI-XL v1.1 (inpainting for eyes and mouth). The app's copies live in `app/assets/`. |
 | `demo/` | A small browser demo of the look and feel (keyword script, no AI): `python -m http.server 8765`, then open http://127.0.0.1:8765/demo/ |
+
+## 3D Rika
+
+- **Her body is a VRM model**, the standard 3D anime avatar format. Until Rika's own VRoid model exists she uses a stand-in (pixiv's freely licensed sample, recoloured to violet hair and eyes). Export Rika from VRoid Studio as **VRM 1.0**, save it as `app/assets/viewer/models/rika.vrm`, and the app uses it automatically. In the browser viewer, the ⋯ menu can load any .vrm to try it.
+- **She's alive on her own:** breathing, weight shifts, blinking (sometimes double), glancing around, hair and clothes physics. Left alone she looks around the room, stretches, hums, or yawns; late at night she's drowsy.
+- **She reacts:** 8 faces (calm, happy, curious, surprised, sad, pouty, shy, sleepy) and gestures (nod, tilt, shake, bounce, flinch, wave), chosen by Claude in each reply's hidden state tag. Her eyes follow your finger, she looks down while you type, head pats make her happy and then shy, a poke startles her.
+- **Lip sync:** from her line's vowels, or from the actual audio when she has a voice.
+- **Her room:** the painted rooms, softly out of focus behind her, lit by the clock, with dust motes by day and fireflies at night, and synthesized room sounds (evening cicadas, wind chimes, crickets, breeze).
+- **Voice (optional):** the backend's `/tts` uses ElevenLabs or OpenAI; see `backend/wrangler.toml`. Without it she speaks in text only.
+- **Fallback:** if a phone can't run WebGL, the app falls back to the 2D sprites.
 
 ## Phase 0 prototype: what works
 
@@ -66,7 +78,7 @@ The key never goes on the phone; the app only knows the Worker address and its t
 
 ```
 cd app && flutter test          # memory rules, room unlocks, sprites, demo chat flow
-cd backend && npm test          # prompt building, reply/state parsing, reflection parsing
+cd backend && npm test          # prompt building, reply/state parsing, reflection parsing, voice requests
 ```
 
 ## Next steps
