@@ -248,7 +248,7 @@ class _TopBar extends StatelessWidget {
             ),
           ),
           Text('Day $days', style: const TextStyle(color: Color(0xFF6B5F86), fontSize: 13)),
-          IconButton(onPressed: onMemories, icon: const Icon(Icons.favorite_border), tooltip: 'Our memories'),
+          IconButton(onPressed: onMemories, icon: const Icon(Icons.favorite_border), tooltip: "Rika's notebook"),
         ],
       ),
     );
@@ -311,6 +311,14 @@ class _InputBar extends StatelessWidget {
   }
 }
 
+/// How far along she is with a topic, in her words.
+String _stage(Concept c) {
+  if (c.level >= 4) return 'I really get it now!';
+  if (c.talks >= 4 && c.days >= 2) return 'Studying it every day~';
+  if (c.talks >= 2) return 'Getting curious...';
+  return 'Just heard about it';
+}
+
 class _MemoriesSheet extends StatelessWidget {
   const _MemoriesSheet({required this.memory});
   final Memory memory;
@@ -335,14 +343,27 @@ class _MemoriesSheet extends StatelessWidget {
         controller: scroll,
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         children: [
-          const Text('Our memories ♡', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
+          const Text("Rika's notebook ♡", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
           const SizedBox(height: 12),
+          section('What you love (I think!)', [
+            for (final e in (memory.interests.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).take(6))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(children: [
+                  Expanded(child: Text(e.key)),
+                  Text('${'♥' * (e.value * 5).ceil().clamp(1, 5)}${'♡' * (5 - (e.value * 5).ceil().clamp(1, 5))}',
+                      style: const TextStyle(color: Color(0xFFE5487A), fontSize: 16)),
+                ]),
+              ),
+          ]),
+          section("Things I'm wondering about", [for (final w in memory.wonders) Text('• $w')]),
           section('Things I learned from you', [
             for (final c in concepts)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(c.name),
-                subtitle: Text(c.explanation),
+                subtitle: Text('${c.explanation}\n${_stage(c)}'),
+                isThreeLine: true,
                 trailing: Text('${'★' * c.level}${'☆' * (5 - c.level)}'),
               ),
           ]),

@@ -27,6 +27,15 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     final saved = await store.load();
     expect(saved.concepts.keys, containsAll(['pdf', 'computer']));
+
+    // Her notebook shows what she learned and what she still wonders about.
+    await tester.tap(find.byTooltip("Rika's notebook"));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100)); // Rika's breathing never settles
+    }
+    expect(find.text("Rika's notebook ♡"), findsOneWidget);
+    expect(find.text('pdf'), findsOneWidget);
+    expect(find.textContaining('Can a PDF hold pictures'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
   });
