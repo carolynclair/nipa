@@ -89,8 +89,8 @@ class RikaStage {
     }
   }
 
-  void say(String text, String face, {String gesture = 'none'}) =>
-      _run('nipa.say(${jsonEncode(text)}, ${jsonEncode(face)}, ${jsonEncode(gesture)})');
+  void say(String text, String face, {String gesture = 'none', String? audio}) =>
+      _run('nipa.say(${jsonEncode(text)}, ${jsonEncode(face)}, ${jsonEncode(gesture)}, ${jsonEncode(audio)})');
   void face(String face) => _run('nipa.face(${jsonEncode(face)})');
   void gesture(String g) => _run('nipa.gesture(${jsonEncode(g)})');
   void phase(DayPhase p) => _run('nipa.phase(${jsonEncode(p.name)})');

@@ -1,7 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { tts, type TtsEnv } from "./tts.ts";
 import { buildSystem, emptyMemory, parseReflection, parseReply, REFLECT_SYSTEM, type Memory } from "./prompt.ts";
 
-export interface Env {
+export interface Env extends TtsEnv {
   ANTHROPIC_API_KEY: string;
   APP_TOKEN: string;
   CHAT_MODEL: string;
@@ -99,6 +100,7 @@ export default {
     try {
       if (url.pathname === "/chat") return await chat(env, body);
       if (url.pathname === "/reflect") return await reflect(env, body);
+      if (url.pathname === "/tts") return await tts(env, body);
       return json({ error: "not found" }, 404);
     } catch (err) {
       if (err instanceof Anthropic.RateLimitError) return json({ error: "rate_limited" }, 429);

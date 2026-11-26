@@ -77,8 +77,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused) _reflect();
   }
 
-  void _say(String text, Face face, String activity, {bool record = true, String gesture = 'none'}) {
-    if (_show3D) _stage.say(text, face.name, gesture: gesture);
+  void _say(String text, Face face, String activity, {bool record = true, String gesture = 'none', String? audio}) {
+    if (_show3D) _stage.say(text, face.name, gesture: gesture, audio: audio);
     setState(() {
       if (record) _history.add(Turn(false, text));
       _bubbles.add(_Bubble(false, text));
@@ -117,7 +117,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     try {
       final r = await widget.api.chat(memory, past, text);
       if (!mounted) return;
-      _say(r.text, r.face, r.activity, gesture: r.gesture);
+      // Her voice, when the backend has one; she speaks as the bubble appears.
+      final audio = _show3D ? await widget.api.speech(r.text) : null;
+      if (!mounted) return;
+      _say(r.text, r.face, r.activity, gesture: r.gesture, audio: audio);
     } catch (_) {
       if (!mounted) return;
       _history.removeLast();

@@ -64,6 +64,27 @@ class RikaApi {
         gesture: gestures.contains(g) ? g : 'none');
   }
 
+  bool _voiceOff = false; // the backend said no voice is set up; stop asking
+
+  /// Rika's line as spoken audio (base64 MP3), or null when there's no voice.
+  Future<String?> speech(String text) async {
+    if (isDemo || _voiceOff) return null;
+    try {
+      final res = await _http
+          .post(
+            Uri.parse('$backendUrl/tts'),
+            headers: {'content-type': 'application/json', 'x-app-token': backendToken},
+            body: jsonEncode({'text': text}),
+          )
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode == 501) _voiceOff = true;
+      if (res.statusCode != 200) return null;
+      return base64Encode(res.bodyBytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Reflection> reflect(Memory memory, List<Turn> transcript) async {
     if (isDemo) return _demoReflection(transcript);
     final j = await _post('/reflect', {

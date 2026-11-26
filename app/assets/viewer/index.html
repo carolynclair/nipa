@@ -167,9 +167,30 @@ function pickVoice() {
   const vs = speechSynthesis.getVoices();
   return vs.find((v) => /female|zira|samantha|google uk english female|aria|jenny/i.test(v.name) && /^en/i.test(v.lang)) || vs.find((v) => /^en/i.test(v.lang));
 }
-function say(text) {
+// Rika's cloud voice from the backend's /tts, when it's set up.
+async function fetchVoice(text) {
+  const url = store.get('url', '').trim();
+  if (!voiceOn || !url) return null;
+  try {
+    const res = await fetch(url.replace(/\/$/, '') + '/tts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-app-token': store.get('token', '') },
+      body: JSON.stringify({ text }),
+    });
+    return res.ok ? URL.createObjectURL(await res.blob()) : null;
+  } catch { return null; }
+}
+
+function say(text, audioUrl) {
+  if (audioUrl) {
+    // Real voice: her mouth follows the audio's loudness.
+    const audio = new Audio(audioUrl);
+    const lip = rika.speak(text, { audio });
+    audio.play().catch(() => {});
+    return lip;
+  }
   const lip = rika.speak(text);
-  if (voiceOn && 'speechSynthesis' in window) {
+  if (voiceOn && !embed && 'speechSynthesis' in window) {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text.replace(/~/g, ''));
     u.voice = pickVoice(); u.pitch = 1.7; u.rate = 1.05;
@@ -191,12 +212,12 @@ function typing() {
   const d = bubble('', false); d.innerHTML = '<span class="typing"><span></span><span></span><span></span></span>';
   return d;
 }
-async function rikaSays(text, face = 'calm', activity) {
+async function rikaSays(text, face = 'calm', activity, audioUrl) {
   rika.setFace(face);
   if (activity) $('activity').textContent = activity;
   if (!embed) bubble(text, false);
-  blip(880, 1320, 0.08, 0.03);
-  await say(text);
+  if (!audioUrl) blip(880, 1320, 0.08, 0.03);
+  await say(text, audioUrl);
 }
 
 function demoReply(m) {
@@ -234,10 +255,11 @@ $('bar').onsubmit = async (e) => {
   const dots = typing();
   try {
     const r = await ask(msg);
+    const voice = await fetchVoice(r.reply);
     dots.remove();
     history.push({ role: 'user', content: msg }, { role: 'assistant', content: r.reply });
     if (r.gesture && r.gesture !== 'none') rika.gesture(r.gesture);
-    await rikaSays(r.reply, r.face, r.activity);
+    await rikaSays(r.reply, r.face, r.activity, voice);
   } catch {
     dots.remove();
     await rikaSays('Mii... I couldn\'t hear you. Can you say it again?', 'curious', 'listening hard');
@@ -284,7 +306,11 @@ $('vrmFile').onchange = async () => {
 
 // The app drives her through this small API (Flutter calls it with runJavaScript).
 window.nipa = {
-  say: (text, face = 'calm', gesture = 'none') => { if (gesture !== 'none') rika.gesture(gesture); return rikaSays(text, face); },
+  // audio: base64 MP3 of her line from the backend's /tts, or null for silent lip sync.
+  say: (text, face = 'calm', gesture = 'none', audio = null) => {
+    if (gesture !== 'none') rika.gesture(gesture);
+    return rikaSays(text, face, null, audio ? 'data:audio/mpeg;base64,' + audio : null);
+  },
   face: (f) => rika.setFace(f),
   gesture: (g) => rika.gesture(g),
   phase: (p) => setPhase(p),
