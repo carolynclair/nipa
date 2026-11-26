@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'room.dart';
 
@@ -129,6 +130,9 @@ class _Rika3DViewState extends State<Rika3DView> {
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         ..setBackgroundColor(const Color(0xFF120D1E))
         ..addJavaScriptChannel('Nipa', onMessageReceived: (m) => _onMessage(m.message));
+      // Room sounds (cicadas, crickets) start without waiting for a tap.
+      final platform = web.platform;
+      if (platform is AndroidWebViewController) await platform.setMediaPlaybackRequiresUserGesture(false);
       final url = 'http://127.0.0.1:${server.port}/viewer/index.html?embed=1&phase=${widget.phase.name}&model=$model';
       await web.loadRequest(Uri.parse(url));
       widget.stage._attach(web);
@@ -153,6 +157,7 @@ class _Rika3DViewState extends State<Rika3DView> {
       case 'ready':
         _watchdog?.cancel();
         widget.stage._markReady();
+        widget.stage._run('nipa.sound(true)');
       case 'touch':
         HapticFeedback.lightImpact();
         widget.onTouch?.call('${m['part']}');

@@ -51,6 +51,7 @@
   <div id="loading">Rika is getting ready…</div>
   <div id="top">
     <div id="activity">looking around</div>
+    <button class="chip" id="ambBtn" title="Room sounds">🎐</button>
     <button class="chip" id="voiceBtn" title="Voice">🔈</button>
     <button class="chip" id="frameBtn">Full</button>
     <button class="chip" id="menuBtn">⋯</button>
@@ -75,6 +76,7 @@
 
 <script type="module">
 import { Rika3D } from './rika3d.js';
+import { Ambience } from './ambience.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -93,6 +95,13 @@ const shades = {
   sunset: 'radial-gradient(ellipse at 20% 30%, rgba(255,150,60,.12), transparent 50%), radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(60,10,30,.4))',
   night: 'radial-gradient(ellipse at 50% 40%, rgba(255,190,120,.08), transparent 45%), radial-gradient(ellipse at 50% 45%, transparent 35%, rgba(5,5,30,.55))',
 };
+// ---- Room sounds: cicadas by day, crickets at night ----
+const ambience = new Ambience();
+let ambOn = store.get('ambience', '1') === '1';
+const wakeSound = () => { if (ambOn) ambience.start(); };
+addEventListener('pointerdown', wakeSound);
+addEventListener('keydown', wakeSound);
+
 let phase = params.get('phase') || phaseFor(new Date().getHours());
 let flip = false;
 function setPhase(p) {
@@ -103,6 +112,7 @@ function setPhase(p) {
   flip = !flip;
   $('shade').style.background = shades[p];
   rika?.setPhase(p);
+  ambience.setPhase(p);
   // Late at night she gets drowsy: yawns, heavier eyelids, slower breathing.
   const h = new Date().getHours();
   if (rika) rika.drowsy = p === 'night' && (h >= 23 || h < 5);
@@ -251,6 +261,9 @@ rika.onTouch = (part) => {
 };
 
 // ---- Panel ----
+const ambIcon = () => $('ambBtn').style.opacity = ambOn ? 1 : 0.45;
+ambIcon();
+$('ambBtn').onclick = () => { ambOn = !ambOn; store.set('ambience', ambOn ? '1' : '0'); ambOn ? ambience.start() : ambience.stop(); ambIcon(); };
 $('menuBtn').onclick = () => $('panel').classList.toggle('open');
 let framing = 'close';
 $('frameBtn').onclick = () => { framing = framing === 'close' ? 'full' : 'close'; rika.setFraming(framing); $('frameBtn').textContent = framing === 'close' ? 'Full' : 'Close'; };
@@ -278,6 +291,7 @@ window.nipa = {
   framing: (f) => rika.setFraming(f),
   thinking: (on) => { if (on) { rika.gesture('tilt'); rika.pointer = { x: 0.3, y: 0.35 }; rika.pointerT = rika.t; } },
   typing: () => { rika.pointer = { x: 0, y: -0.35 }; rika.pointerT = rika.t; },
+  sound: (on) => { ambOn = on; on ? ambience.start() : ambience.stop(); },
   model: async (url) => { try { await rika.setModel(url); toApp({ type: 'model', ok: true }); } catch (e) { toApp({ type: 'model', ok: false, error: String(e) }); } },
 };
 toApp({ type: 'ready' });
