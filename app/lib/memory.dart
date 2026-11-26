@@ -88,6 +88,11 @@ class Memory {
   /// Rika's own open questions. She opens a visit with the oldest one.
   final List<String> wonders = [];
 
+  /// Room items she has, in the order she got them. She gets at most one
+  /// new thing a day, so even a burst of interest unfolds slowly.
+  final List<String> owned = [];
+  DateTime? lastUnlock;
+
   /// The question she asked when this visit started (not saved).
   String? justAsked;
 
@@ -105,7 +110,6 @@ class Memory {
   /// Merges a reflection and returns the room items that were newly unlocked.
   List<RoomItem> apply(Reflection r, {DateTime? now}) {
     final t = now ?? DateTime.now();
-    final before = roomItems(now: t).map((i) => i.id).toSet();
 
     if (r.userName != null && r.userName!.trim().isNotEmpty) userName = r.userName!.trim();
 
@@ -154,7 +158,13 @@ class Memory {
     if (r.episode.trim().isNotEmpty) episodes.add(Episode(r.episode.trim(), t));
     if (episodes.length > maxEpisodes) episodes.removeRange(0, episodes.length - maxEpisodes);
 
-    return roomItems(now: t).where((i) => !before.contains(i.id)).toList();
+    final next = _eligible(now: t).where((i) => !owned.contains(i.id)).toList();
+    final last = lastUnlock;
+    final sameDay = last != null && DateTime(last.year, last.month, last.day) == DateTime(t.year, t.month, t.day);
+    if (next.isEmpty || sameDay) return const [];
+    owned.add(next.first.id);
+    lastUnlock = t;
+    return [next.first];
   }
 
   /// Takes the oldest open question so Rika can greet with it.
@@ -177,10 +187,20 @@ class Memory {
   }
 
   static const _computer = ['computer', 'pc', 'laptop'];
-  static const _covered = ['computer', 'pc', 'laptop', 'pdf', 'linux', 'ramen', 'cooking', 'recipe', 'music', 'song'];
+  static const _covered = [
+    'computer', 'pc', 'laptop', 'pdf', 'linux', 'ramen', 'cooking', 'recipe', 'music', 'song', //
+    'game', 'nintendo', 'console', 'book', 'novel', 'manga', 'reading', 'plant', 'flower', 'garden',
+  ];
 
-  /// The room grows from what she knows and how often you come back to it.
+  /// What she has in her room right now.
   List<RoomItem> roomItems({DateTime? now}) {
+    final all = {for (final i in _eligible(now: now)) i.id: i};
+    return [for (final id in owned) if (all[id] != null) all[id]!];
+  }
+
+  /// Everything she has earned, whether or not it has arrived yet.
+  /// The room grows from what she knows and how often you come back to it.
+  List<RoomItem> _eligible({DateTime? now}) {
     final items = <RoomItem>[];
     if (_earned(_computer, level: 2, talks: 3, days: 2)) {
       items.add(const RoomItem('magazine_pc', 'a colourful computer magazine you study from'));
@@ -203,6 +223,15 @@ class Memory {
     if (_earned(['music', 'song'], level: 2, talks: 4, days: 2)) {
       items.add(const RoomItem('cassette', 'a cassette tape for listening to music together'));
     }
+    if (_earned(['game', 'nintendo', 'console'], level: 2, talks: 4, days: 2)) {
+      items.add(const RoomItem('games', 'a little red handheld game you are learning to play'));
+    }
+    if (_earned(['book', 'novel', 'manga', 'reading'], level: 2, talks: 4, days: 2)) {
+      items.add(const RoomItem('books', 'a growing stack of books, like the ones the user reads'));
+    }
+    if (_earned(['plant', 'flower', 'garden'], level: 2, talks: 4, days: 2)) {
+      items.add(const RoomItem('plant', 'a small potted plant you water every morning'));
+    }
     if (daysTogether(now) >= 30) items.add(const RoomItem('lights', 'warm fairy lights you put up after a month together'));
 
     final notes = concepts.values
@@ -223,6 +252,9 @@ class Memory {
         'sticky_pdf' => 'I wrote a note so I won\'t forget: a PDF is paper that lives in the phone!',
         'penguin' => 'Look, look! A penguin friend! I named him after your Linux~',
         'cookbook' => 'I found a cookbook with ramen in it! Will you teach me to cook someday?',
+        'games' => 'Nipah~! I have a game too now! The little man keeps falling in holes... mii.',
+        'books' => 'Look! I started my own stack of books, just like you!',
+        'plant' => 'I got a little plant! I\'ll water it every morning, so it grows like us~',
         'cassette' => 'I got a cassette tape! Let\'s listen to music together, nipah~',
         'lights' => 'We\'ve been together a whole month... so I put up little lights. ♡',
         _ => 'I wrote a note about ${item.id.replaceFirst('note_', '')} and pinned it up. I\'m getting smarter, desu!',
@@ -248,6 +280,8 @@ class Memory {
         'episodes': [for (final e in episodes) e.toJson()],
         'interests': interests,
         'wonders': wonders,
+        'owned': owned,
+        if (lastUnlock != null) 'lastUnlock': lastUnlock!.toIso8601String(),
       };
 
   static Memory fromJson(Map<String, dynamic> j) {
@@ -263,6 +297,8 @@ class Memory {
     (j['interests'] as Map? ?? const {}).forEach((k, v) {
       if (v is num) m.interests['$k'] = v.toDouble();
     });
+    m.owned.addAll([for (final o in (j['owned'] as List? ?? const [])) if (o is String) o]);
+    m.lastUnlock = DateTime.tryParse('${j['lastUnlock']}');
     m.wonders.addAll([for (final w in (j['wonders'] as List? ?? const [])) if (w is String) w]);
     return m;
   }

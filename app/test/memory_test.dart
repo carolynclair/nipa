@@ -55,6 +55,24 @@ void main() {
     expect(m.concepts['computer']!.days, 14);
   });
 
+  test('at most one new item a day, even when several are earned', () {
+    final m = Memory()..firstMet = day1;
+    final both = Reflection(concepts: [
+      Concept(name: 'plant', explanation: 'x', level: 2),
+      Concept(name: 'books', explanation: 'x', level: 2),
+    ]);
+    final d2 = day1.add(const Duration(days: 1)), d3 = day1.add(const Duration(days: 2));
+    for (final t in [day1, day1, day1]) {
+      expect(m.apply(both, now: t), isEmpty);
+    }
+    expect(m.apply(both, now: d2).map((i) => i.id), ['books']);
+    expect(m.apply(both, now: d2), isEmpty, reason: 'already got one today');
+    expect(m.apply(both, now: d3).map((i) => i.id), ['plant']);
+    final copy = Memory.fromJson(m.toJson());
+    expect(copy.roomItems(now: d3).map((i) => i.id), ['books', 'plant']);
+    expect(copy.apply(both, now: d3), isEmpty, reason: 'the daily limit survives a restart');
+  });
+
   test('topics without special art become notes once they keep coming up', () {
     final m = Memory()..firstMet = day1;
     m.apply(talk('arch', 2), now: day1);

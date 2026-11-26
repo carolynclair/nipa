@@ -20,12 +20,15 @@ const roomImageSize = Size(768, 1344);
 // picture's sides to about x 0.09-0.91, so items sit between those.
 const itemSpots = <String, Spot>{
   'lights': Spot(0.5, 0.235, 0.8),
-  'penguin': Spot(0.2, 0.79, 0.11),
+  'penguin': Spot(0.2, 0.79, 0.13),
+  'plant': Spot(0.84, 0.7, 0.1),
+  'books': Spot(0.3, 0.885, 0.1),
+  'games': Spot(0.68, 0.885, 0.1),
   'cassette': Spot(0.3, 0.8, 0.07),
-  'magazine_pc': Spot(0.24, 0.88, 0.16),
+  'magazine_pc': Spot(0.17, 0.875, 0.14),
   'crt_pc': Spot(0.78, 0.82, 0.2),
   'modern_pc': Spot(0.78, 0.82, 0.2),
-  'cookbook': Spot(0.77, 0.89, 0.15),
+  'cookbook': Spot(0.83, 0.885, 0.13),
 };
 
 /// Pinned-note spots: on the shoji either side of Rika.
@@ -99,8 +102,11 @@ class RoomItemsLayer extends StatelessWidget {
   static double _aspect(String id) => switch (id) {
         'lights' => 0.08,
         'magazine_pc' => 0.55,
-        'penguin' => 1.15,
-        'crt_pc' => 0.95,
+        'penguin' => 356 / 360,
+        'crt_pc' => 360 / 341,
+        'games' => 338 / 360,
+        'books' => 360 / 317,
+        'plant' => 360 / 239,
         'modern_pc' => 0.7,
         'cookbook' => 0.6,
         'cassette' => 0.65,
@@ -110,7 +116,7 @@ class RoomItemsLayer extends StatelessWidget {
 
 /// Items that have generated art in assets/items/<id>.png. Add an id here
 /// when its picture is dropped in; the rest use the painted stand-in.
-const itemsWithArt = <String>{};
+const itemsWithArt = <String>{'crt_pc', 'penguin', 'games', 'books', 'plant'};
 
 class _ItemArt extends StatelessWidget {
   const _ItemArt({required this.id});
