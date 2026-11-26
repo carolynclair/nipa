@@ -15,6 +15,16 @@ test("parseReply falls back to calm when the tag is missing or unknown", () => {
   assert.equal(parseReply("").reply, "Mii~?");
 });
 
+test("parseReply reads the gesture and the new faces, in any attribute order", () => {
+  const r = parseReply('Hello! <state gesture="wave" face="shy" activity="peeking at you"/>');
+  assert.equal(r.reply, "Hello!");
+  assert.equal(r.face, "shy");
+  assert.equal(r.gesture, "wave");
+  assert.equal(r.activity, "peeking at you");
+  assert.equal(parseReply('Hi <state face="happy" activity="x"/>').gesture, "none");
+  assert.equal(parseReply('Hi <state face="happy" gesture="dance" activity="x"/>').gesture, "none");
+});
+
 test("memory block lists taught concepts and says when nothing is known", () => {
   const empty = memoryBlock(emptyMemory());
   assert.match(empty, /Nothing yet\. Everything modern is new to you\./);

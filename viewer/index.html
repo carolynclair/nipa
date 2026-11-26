@@ -216,6 +216,7 @@ $('bar').onsubmit = async (e) => {
     const r = await ask(msg);
     dots.remove();
     history.push({ role: 'user', content: msg }, { role: 'assistant', content: r.reply });
+    if (r.gesture && r.gesture !== 'none') rika.gesture(r.gesture);
     await rikaSays(r.reply, r.face, r.activity);
   } catch {
     dots.remove();

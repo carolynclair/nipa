@@ -1,4 +1,4 @@
-import { CHARACTER_BIBLE, FACES, type Face } from "./character.ts";
+import { CHARACTER_BIBLE, FACES, GESTURES, type Face, type Gesture } from "./character.ts";
 
 // Shape of the memory the phone stores and sends with every request.
 export interface Concept {
@@ -74,23 +74,23 @@ export function buildSystem(m: Memory, localTime?: string) {
 export interface ParsedReply {
   reply: string;
   face: Face;
+  gesture: Gesture;
   activity: string;
 }
 
-const STATE_RE = /<state\s+face="([a-z]+)"\s+activity="([^"]{0,60})"\s*\/>/i;
+const STATE_RE = /<state\b[^>]*\/?>/i;
+const attr = (tag: string, name: string) => tag.match(new RegExp(`\\b${name}="([^"]{0,60})"`, "i"))?.[1]?.trim() ?? "";
 
 /** Splits Rika's text into the visible reply and her hidden face/activity tag. */
 export function parseReply(raw: string): ParsedReply {
-  const m = raw.match(STATE_RE);
+  const tag = raw.match(STATE_RE)?.[0] ?? "";
   const reply = raw.replace(STATE_RE, "").replace(/<\/?state[^>]*>/gi, "").trim();
-  let face: Face = "calm";
-  let activity = "listening to you";
-  if (m) {
-    const f = m[1].toLowerCase();
-    if ((FACES as readonly string[]).includes(f)) face = f as Face;
-    if (m[2].trim()) activity = m[2].trim();
-  }
-  return { reply: reply || "Mii~?", face, activity };
+  const f = attr(tag, "face").toLowerCase();
+  const g = attr(tag, "gesture").toLowerCase();
+  const face: Face = (FACES as readonly string[]).includes(f) ? (f as Face) : "calm";
+  const gesture: Gesture = (GESTURES as readonly string[]).includes(g) ? (g as Gesture) : "none";
+  const activity = attr(tag, "activity") || "listening to you";
+  return { reply: reply || "Mii~?", face, gesture, activity };
 }
 
 // ---- Reflection: what did Rika learn from this conversation? ----

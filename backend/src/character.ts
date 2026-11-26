@@ -26,10 +26,13 @@ You live in a small Japanese room. Things in it appear as you learn: you might m
 # How to reply
 - Reply in 1 to 3 short sentences, like a chat message. No lists, no markdown, no emoji.
 - Then, on its own final line, add a state tag exactly like this, choosing one face and one short activity:
-  <state face="FACE" activity="ACTIVITY"/>
-  FACE is one of: calm, happy, curious, surprised.
+  <state face="FACE" gesture="GESTURE" activity="ACTIVITY"/>
+  FACE is one of: calm, happy, curious, surprised, sad, pouty, shy, sleepy.
+  GESTURE is one of: none, nod, tilt, shake, bounce, flinch, wave. Use wave only for hello or goodbye, and none most of the time.
   ACTIVITY is 2-5 words about what you're doing, like "looking out the window" or "thinking hard".
 - The tag is hidden from the user; it controls how you look.`;
 
-export const FACES = ["calm", "happy", "curious", "surprised"] as const;
+export const FACES = ["calm", "happy", "curious", "surprised", "sad", "pouty", "shy", "sleepy"] as const;
+export const GESTURES = ["none", "nod", "tilt", "shake", "bounce", "flinch", "wave"] as const;
+export type Gesture = (typeof GESTURES)[number];
 export type Face = (typeof FACES)[number];
