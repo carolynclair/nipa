@@ -23,12 +23,28 @@
   .bar button.sel { background:var(--accent); color:#fff; }
   .say { display:flex; gap:6px; margin-top:6px; }
   .say input { flex:1; min-width:0; padding:6px 10px; border-radius:10px; border:1px solid var(--line); font:inherit; }
+  .items img { position:absolute; opacity:0; transform:scale(.6); transition:opacity .6s, transform .6s cubic-bezier(.3,1.6,.5,1); filter:drop-shadow(0 6px 6px #0005); }
+  .items img.got { opacity:1; transform:scale(1); }
+  .items.front img { z-index:2; }
+  .tools { position:absolute; top:44px; right:8px; display:flex; gap:6px; }
+  .tools button { border:0; border-radius:999px; padding:5px 10px; font-size:12px; background:#2a2140c0; color:#fff; cursor:pointer; }
+  .note { position:absolute; top:78px; right:8px; width:min(70%,260px); background:var(--paper); border:2px solid var(--line); border-radius:12px; padding:10px 12px; font-size:13px; display:none; box-shadow:0 4px 18px #0006; z-index:5; }
+  .note.open { display:block; }
+  .note h3 { margin:0 0 6px; font-size:14px; color:var(--accent); }
+  .note .row { display:flex; justify-content:space-between; gap:8px; margin:3px 0; }
+  .note .meter { letter-spacing:1px; color:var(--accent); white-space:nowrap; }
+  .note .muted { color:#7a7090; }
   .say button { border:0; border-radius:10px; padding:6px 12px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
 </style>
 </head>
 <body>
 <div class="phone">
   <img class="room" id="room" src="../art/room_morning.png" alt="Rika's room">
+  <div class="items" id="itemsBack">
+    <img data-i="plant"    src="../art/items/plant.png"    alt="potted plant" style="right:9%; bottom:37%; width:10%">
+    <img data-i="books"    src="../art/items/books.png"    alt="books"        style="right:2%; bottom:19%; width:19%">
+    <img data-i="computer" src="../art/items/computer.png" alt="old computer" style="left:2%;  bottom:20%; width:30%">
+  </div>
   <div class="rika" id="rika">
     <img class="sizer" src="../art/sprites/rika_base.png" alt="">
     <img data-f="base" class="on" src="../art/sprites/rika_base.png" alt="Rika">
@@ -38,6 +54,12 @@
     <img data-f="nipah" src="../art/sprites/rika_nipah.png" alt="">
     <img data-f="surprised" src="../art/sprites/rika_surprised.png" alt="">
   </div>
+  <div class="items front" id="itemsFront">
+    <img data-i="games" src="../art/items/games.png" alt="handheld game" style="right:21%; bottom:17%; width:14%">
+    <img data-i="plush" src="../art/items/plush.png" alt="penguin plush" style="left:23%; bottom:17%; width:14%">
+  </div>
+  <div class="tools"><button id="noteBtn">Rika's notebook</button><button id="dayBtn" title="Demo only: pretend a day has passed">Next day ⏭</button><button id="resetBtn" title="Forget everything">Reset</button></div>
+  <div class="note" id="note"></div>
   <div class="bar">
     <button data-t="morning" class="sel">Morning</button><button data-t="sunset">Sunset</button><button data-t="night">Night</button>
     <button data-e="base" class="sel">Smile</button><button data-e="nipah">Nipah</button><button data-e="surprised">Surprised</button>
@@ -79,30 +101,133 @@ const room = document.getElementById('room');
 document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
   document.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('sel', x === b));
   room.src = '../art/room_' + b.dataset.t + '.png';
-  document.getElementById('rika').style.filter = { morning: 'none', sunset: 'sepia(.25) saturate(1.2) brightness(.92) hue-rotate(-10deg)', night: 'brightness(.62) saturate(.8) hue-rotate(12deg)' }[b.dataset.t];
+  const lightFx = { morning: 'none', sunset: 'sepia(.25) saturate(1.2) brightness(.92) hue-rotate(-10deg)', night: 'brightness(.62) saturate(.8) hue-rotate(12deg)' }[b.dataset.t];
+  ['rika','itemsBack','itemsFront'].forEach(id => document.getElementById(id).style.filter = lightFx);
 });
 document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => {
   document.querySelectorAll('[data-e]').forEach(x => x.classList.toggle('sel', x === b));
   mood = b.dataset.e; rest();
 });
 
-// Tiny stand-in for the real brain: Rika doesn't know modern things yet, and remembers what you teach her.
-const known = new Set(JSON.parse((() => { try { return localStorage.getItem('nipa_known') || '[]'; } catch { return '[]'; } })()));
-const modern = ['pdf','computer','pc','phone','internet','linux','app','email','wifi','file','website','ai','smartphone','laptop'];
+// ---- Stand-in brain (keyword rules + memory in this browser). A real AI with memory replaces this later. ----
+// Interests grow slowly: a topic needs several mentions spread over several days before Rika "gets" something.
+const TOPICS = {
+  computer: { words:['computer','computers','pc','linux','laptop','code','coding','programming','program','windows','keyboard','software','pdf','file','files','internet','website','server'],
+    label:'Computers',
+    s1:['Mii? A "computer"… is that like a TV that thinks? Rika is curious~','Computers again? You must really like them. Rika wonders what they eat… electricity?'],
+    s2:['Rika asked Irie-sensei about computers. He says they can hold a whole library of words! Is that true?','Rika has been reading about computers at the clinic. They have a "keyboard"… like a typewriter that never runs out of ink!'],
+    get:'Nipaaa~☆ Look, look! Rika has a computer too now! It\'s very beige… and it hums. Will you teach her what to do with it?',
+    has:'Rika practised on her computer today! She typed her name… it took a very long time. Mii~' },
+  games: { words:['game','games','gaming','gamer','play','playing','nintendo','steam','controller','console','wow','warcraft','rpg','minecraft','pokemon'],
+    label:'Video games',
+    s1:['Video games…? Like the club\'s games, but inside a screen? Mii~','You talk about games a lot! Rika is very good at club games… maybe she\'d be good at yours too?'],
+    s2:['Rika has been thinking about the games you love. She practised pressing buttons on a rice-cracker box… it didn\'t work.','Satoko says video games are full of traps. Rika thinks you\'d be good at them~'],
+    get:'Nipaaa~! Rika found a little game machine! Now she can play too~ Will you show her how?',
+    has:'Rika played her little game last night… she lost to a mushroom. Mii…' },
+  books: { words:['book','books','read','reading','novel','novels','manga','story','stories','library','author'],
+    label:'Books',
+    s1:['You like reading? Rika likes stories too… especially the ones that end happily.','More books? Rika wonders what kinds of stories your world has~'],
+    s2:['Rika borrowed some books from the library in town. She\'s on page three!','Rika read a story about a girl who lived the same summer over and over… it felt familiar. Mii.'],
+    get:'Nipah~ Rika\'s little bookshelf is growing! She wants to read the stories you like.',
+    has:'Rika finished another book! She\'ll tell you the ending only if you ask nicely~' },
+  plant: { words:['flower','flowers','plant','plants','garden','gardening','tree','trees','seed','seeds','nature'],
+    label:'Plants',
+    s1:['Flowers? There are lots of them near the shrine~','You like growing things? Rika does too, a little~'],
+    s2:['Rika has been watering a little sprout behind the shrine. It reminded her of you.','The sprout behind the shrine has two leaves now! Rika checks on it every morning.'],
+    get:'Look! Rika brought the sprout inside. It\'s growing so well~ Nipah!',
+    has:'Rika\'s plant grew a new leaf today! She says good morning to it every day.' },
+  plush: { words:['penguin','penguins','plush','plushie','animal','animals','cat','cats','dog','dogs','cute','fluffy'],
+    label:'Cute animals',
+    s1:['A penguin…? Rika has never seen one. Are they soft?','Cute animals… Rika likes those too! Hanyuu is a little bit like one. Mii~'],
+    s2:['Rika drew a penguin in her notebook. Is this right? It looks like a rice ball with feet…','Rika saw a picture of a penguin in a book! They walk like they\'re in a hurry~'],
+    get:'Mii~☆ Rika has a new friend… a penguin! She hugs him every night.',
+    has:'The penguin says hello! (Rika is doing his voice.) Nipah~' },
+};
+const MODERN = ['pdf','computer','pc','phone','internet','linux','app','email','wifi','file','website','ai','smartphone','laptop','steam','discord','youtube','server'];
+const STAGE2 = { score:4, days:2 }, STAGE3 = { score:7, days:3 };
+
+const KEY = 'nipa_state_v2';
+function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} }
+let st = load() || { dayOffset:0, known:{}, topics:{}, lastUnlockDay:null, lastSeenDay:null };
+const today = () => { const d = new Date(); d.setDate(d.getDate() + st.dayOffset); return d.toISOString().slice(0,10); };
+const T = k => (st.topics[k] ||= { score:0, days:[], stage:0, lineIdx:0, item:false });
+const pick = (arr, t) => arr[(t.lineIdx++) % arr.length];
+
+function showItems(animate){
+  document.querySelectorAll('[data-i]').forEach(img => {
+    const has = !!(st.topics[img.dataset.i] && st.topics[img.dataset.i].item);
+    if (!animate) img.style.transition = 'none';
+    img.classList.toggle('got', has);
+    if (!animate) { void img.offsetWidth; img.style.transition = ''; }
+  });
+}
+
+function hear(text){
+  const lower = text.toLowerCase(), words = lower.match(/[a-z]+/g) || [], d = today();
+  // 1) Being taught something: "A PDF is ..."
+  // Only treat it as a definition if it starts with "a/an X is..." or X is a word Rika asked about.
+  const tm = text.match(/^(an?\s+|the\s+)?([a-z][a-z-]{0,20})\s+(?:is|are|means)\s+(.+)/i);
+  const teach = tm && (tm[1] || (st.asked || {})[tm[2].toLowerCase()]) ? [tm[0], tm[2], tm[3]] : null;
+  // 2) Count interest: at most +1 per topic per message.
+  const hits = Object.keys(TOPICS).filter(k => TOPICS[k].words.some(w => words.includes(w)));
+  hits.forEach(k => { const t = T(k); t.score++; if (!t.days.includes(d)) t.days.push(d); });
+  // 3) Unlock at most one item per day, only after a long build-up.
+  const ready = hits.map(k => [k, T(k)]).filter(([k,t]) => !t.item && t.score >= STAGE3.score && t.days.length >= STAGE3.days);
+  if (ready.length && st.lastUnlockDay !== d) {
+    const [k, t] = ready[0]; t.item = true; t.stage = 3; st.lastUnlockDay = d; save(); showItems(true);
+    return say(TOPICS[k].get, 'nipah');
+  }
+  if (teach) {
+    const w = teach[1].trim().toLowerCase(); st.known[w] = { what: teach[2].replace(/[.!]+$/,''), day: d }; save();
+    return say(`${teach[1].trim()}… is ${st.known[w].what}. Rika wrote it in her notebook! Nipah~☆`, 'nipah');
+  }
+  // Ask about a strange word only once; after that she just keeps listening.
+  st.asked ||= {};
+  const unknown = words.find(w => MODERN.includes(w) && !st.known[w] && !st.asked[w]);
+  if (unknown) { st.asked[unknown] = today(); save(); return say(`Mii~? What is a "${unknown.toUpperCase()}"…? Is it something from your world? Will you teach Rika?`, 'surprised'); }
+  if (hits.length) {
+    const k = hits[0], t = T(k), top = TOPICS[k];
+    if (t.item) { save(); return say(top.has, 'nipah'); }
+    if (t.score >= STAGE2.score && t.days.length >= STAGE2.days) { t.stage = 2; save(); return say(pick(top.s2, t)); }
+    t.stage = Math.max(t.stage, 1); save(); return say(pick(top.s1, t));
+  }
+  const k = words.find(w => st.known[w]);
+  if (k) { save(); return say(`Oh! A ${k}! You told Rika it's ${st.known[k].what}. She remembers~ ♪`, 'nipah'); }
+  save(); say(['Mii~ ♪ Rika is listening. Tell her more about your world?','Hmm hmm. Rika likes hearing about your day~','Nipah~ What do you like doing when you\'re not talking to Rika?'][Math.floor(Math.random()*3)]);
+}
+
+function greet(){
+  const d = today(), first = !st.lastSeenDay, newDay = st.lastSeenDay && st.lastSeenDay !== d; st.lastSeenDay = d; save();
+  if (first) return say('Mii~? Oh! Hello… This is Rika\'s room in Hinamizawa. Rika doesn\'t know much about your world… will you tell her about it?');
+  if (newDay) {
+    const studying = Object.keys(st.topics).filter(k => st.topics[k].stage === 2 && !st.topics[k].item);
+    if (studying.length) return say(`Good morning~ Rika was thinking about ${TOPICS[studying[0]].label.toLowerCase()} before she fell asleep. Tell her more?`);
+    return say('Good morning~ Nipah! Rika missed you a little.');
+  }
+  say('Welcome back~ Mii ♪');
+}
+
+function renderNote(){
+  const rows = Object.keys(TOPICS).map(k => {
+    const t = st.topics[k]; if (!t || !t.score) return '';
+    const full = Math.min(5, Math.round(t.score / STAGE3.score * 5));
+    const status = t.item ? 'has one!' : t.stage === 2 ? 'studying' : 'curious';
+    return `<div class="row"><span>${TOPICS[k].label}</span><span class="meter">${'♥'.repeat(full)}${'♡'.repeat(5-full)}</span></div><div class="row muted"><span></span><span>${status} · ${t.days.length} day${t.days.length>1?'s':''}</span></div>`;
+  }).join('');
+  const words = Object.entries(st.known).map(([w,v]) => `<div class="row"><b>${w}</b><span class="muted">${v.what}</span></div>`).join('');
+  document.getElementById('note').innerHTML = `<h3>Things you like</h3>${rows || '<div class="muted">Nothing yet… Rika is listening~</div>'}<h3 style="margin-top:10px">Words you taught</h3>${words || '<div class="muted">None yet.</div>'}`;
+}
+document.getElementById('noteBtn').onclick = () => { renderNote(); document.getElementById('note').classList.toggle('open'); };
+document.getElementById('dayBtn').onclick = () => { st.dayOffset++; save(); greet(); renderNote(); };
+document.getElementById('resetBtn').onclick = () => { if (confirm('Make Rika forget everything?')) { try { localStorage.removeItem(KEY); } catch {} location.reload(); } };
 document.getElementById('say').onsubmit = e => {
-  e.preventDefault(); const v = document.getElementById('in').value.trim(); if (!v) return; document.getElementById('in').value = '';
-  const words = v.toLowerCase().match(/[a-z]+/g) || [];
-  const teach = v.match(/^(?:a|an)?\s*([a-z]+)\s+is\s+(.+)/i);
-  if (teach) { known.add(teach[1].toLowerCase()); try { localStorage.setItem('nipa_known', JSON.stringify([...known])); } catch {}
-    return say(`A ${teach[1]} is ${teach[2].replace(/[.!]$/,'')}… Rika will remember that! Nipah~☆`, 'nipah'); }
-  const unknown = words.find(w => modern.includes(w) && !known.has(w));
-  if (unknown) return say(`Mii~? What is a "${unknown.toUpperCase()}"…? Is it something from your world? Will you teach Rika?`, 'surprised');
-  const k = words.find(w => known.has(w));
-  if (k) return say(`Oh! A ${k}! Rika remembers you told her about that. Mii~ ♪`, 'nipah');
-  say('Mii~ ♪ Rika is listening. Tell her more about your world?');
+  e.preventDefault(); const inp = document.getElementById('in'), v = inp.value.trim(); if (!v) return; inp.value = '';
+  hear(v); if (document.getElementById('note').classList.contains('open')) renderNote();
 };
 
-say('Mii~? Good morning! This is Rika\'s room in Hinamizawa. Ask her something… even if she might not know it yet.');
+showItems(false);
+greet();
 </script>
 </body>
 </html>
