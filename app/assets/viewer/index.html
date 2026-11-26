@@ -103,6 +103,9 @@ function setPhase(p) {
   flip = !flip;
   $('shade').style.background = shades[p];
   rika?.setPhase(p);
+  // Late at night she gets drowsy: yawns, heavier eyelids, slower breathing.
+  const h = new Date().getHours();
+  if (rika) rika.drowsy = p === 'night' && (h >= 23 || h < 5);
 }
 
 // ---- Floating dust in daylight, fireflies at night ----
@@ -125,11 +128,11 @@ const motes = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.rand
 
 // ---- Rika ----
 let rika;
-const modelUrl = params.get('model') || 'models/sample.vrm';
+const modelUrl = params.get('model') || 'models/standin.vrm';
 setPhase(phase);
 rika = await Rika3D.create($('rika'), { model: modelUrl });
 window.rika = rika;
-rika.setPhase(phase);
+setPhase(phase);
 $('loading').remove();
 
 // ---- UI sounds and haptics (tiny synthesized blips, no files) ----

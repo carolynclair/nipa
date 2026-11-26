@@ -75,6 +75,23 @@ export class Rika3D {
     this.lookTarget = new THREE.Object3D();
     this.scene.add(this.lookTarget);
 
+    // Soft contact shadow so she stands on the floor instead of floating.
+    const sc = document.createElement('canvas');
+    sc.width = sc.height = 128;
+    const sx = sc.getContext('2d');
+    const grad = sx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(20,10,30,0.55)');
+    grad.addColorStop(1, 'rgba(20,10,30,0)');
+    sx.fillStyle = grad;
+    sx.fillRect(0, 0, 128, 128);
+    this.shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.75, 0.42),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }),
+    );
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.shadow.position.y = 0.002;
+    this.scene.add(this.shadow);
+
     // State
     this.face = 'calm';
     this.weights = {};          // current expression weights (smoothed)
@@ -86,6 +103,8 @@ export class Rika3D {
     this.gestures = [];         // { name, t, dur }
     this.speech = null;         // { visemes, t, audio, analyser }
     this.attitude = { tilt: 0, lean: 0, headDown: 0, turn: 0, glance: 0 };
+    this.nextIdle = rand(8, 14);  // seconds until she does something on her own
+    this.drowsy = false;          // late at night she yawns and nods off more
     this.framingName = 'close';
     this.cam = { ...FRAMING.close };
     this.onTouch = null;
@@ -151,7 +170,9 @@ export class Rika3D {
   }
 
   gesture(name) {
-    const dur = { nod: 0.9, tilt: 1.2, bounce: 0.9, flinch: 0.7, shake: 1.1, wave: 2.2 }[name];
+    const dur = { nod: 0.9, tilt: 1.2, bounce: 0.9, flinch: 0.7, shake: 1.1, wave: 2.2,
+      // idle actions she does on her own
+      lookAround: 3.4, yawn: 3.0, stretch: 3.2, hum: 4.5, shift: 2.0 }[name];
     if (!dur) return;
     this.gestures = this.gestures.filter((g) => g.name !== name);
     this.gestures.push({ name, t: 0, dur });
@@ -228,11 +249,23 @@ export class Rika3D {
     // Attitude of the current face, eased in.
     for (const k of ['tilt', 'lean', 'headDown', 'turn', 'glance']) this.attitude[k] = damp(this.attitude[k], F[k] ?? 0, 4, dt);
 
+    // Left alone, she finds something to do.
+    this.nextIdle -= dt;
+    if (this.speech || this.gestures.length || (this.pointer && t - this.pointerT < 3)) this.nextIdle = Math.max(this.nextIdle, 4);
+    else if (this.nextIdle <= 0) {
+      const tired = this.drowsy || sleepy;
+      const pool = tired ? ['yawn', 'yawn', 'lookAround', 'shift', 'stretch'] : ['lookAround', 'lookAround', 'hum', 'shift', 'stretch', 'yawn'];
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      this.gesture(pick);
+      if (pick === 'lookAround') this.lookSide = Math.random() < 0.5 ? -1 : 1;
+      this.nextIdle = rand(9, 22);
+    }
+
     // Strong faces relax back to calm on their own.
     if (this.face !== 'calm' && this.face !== 'sleepy' && !this.speech && t - this.faceSince > 7) this.face = 'calm';
 
     // Gestures: short additive motions.
-    const g = { headX: 0, headZ: 0, headY: 0, hipsY: 0, spineX: 0, wave: 0 };
+    const g = { headX: 0, headZ: 0, headY: 0, hipsY: 0, hipsX: 0, spineX: 0, wave: 0, stretch: 0, yawn: 0, eyesShut: 0, hum: 0, gazeX: null };
     this.gestures = this.gestures.filter((G) => {
       G.t += dt;
       const p = G.t / G.dur;
@@ -245,6 +278,20 @@ export class Rika3D {
         case 'bounce': g.hipsY += 0.035 * Math.abs(Math.sin(p * Math.PI * 2)) * (1 - p); g.headZ += 0.06 * Math.sin(p * Math.PI * 2); break;
         case 'flinch': g.spineX -= 0.12 * env * (1 - p * 0.5); g.hipsY += 0.012 * env; break;
         case 'wave': g.wave = Math.min(1, Math.min(G.t * 4, (G.dur - G.t) * 4)); break;
+        case 'lookAround': {
+          const hold = Math.min(1, Math.min(G.t * 2.5, (G.dur - G.t) * 2.5));
+          g.headY += 0.38 * (this.lookSide ?? 1) * hold; g.headX -= 0.05 * hold; g.gazeX = 0.9 * (this.lookSide ?? 1) * hold; break;
+        }
+        case 'yawn': {
+          const open = Math.sin(Math.min(1, p * 1.25) * Math.PI);
+          g.yawn = open; g.eyesShut = Math.min(1, open * 1.4); g.headX -= 0.12 * open; g.spineX -= 0.05 * open; break;
+        }
+        case 'stretch': {
+          const up = Math.min(1, Math.min(G.t * 2, (G.dur - G.t) * 2.2));
+          g.stretch = up * up * (3 - 2 * up); g.eyesShut = g.stretch * 0.9; g.spineX -= 0.1 * g.stretch; g.hipsY += 0.01 * g.stretch; break;
+        }
+        case 'hum': g.hum = env; g.headZ += 0.08 * Math.sin(G.t * 3.2) * env; g.hipsX += 0.012 * Math.sin(G.t * 3.2) * env; break;
+        case 'shift': g.hipsX += 0.02 * env * (this.shiftSide ??= 1); if (p > 0.95) this.shiftSide = -this.shiftSide; break;
       }
       return true;
     });
@@ -254,7 +301,7 @@ export class Rika3D {
     const swayX = (noise1(t * 0.18, 3) - 0.5) * 2;
     const swayZ = (noise1(t * 0.14, 4) - 0.5) * 2;
     const B = this.bones;
-    B.hips.position.set(this.hipsRest.x + swayX * 0.012 * s, this.hipsRest.y + g.hipsY * s - Math.max(0, breath) * 0.001, this.hipsRest.z);
+    B.hips.position.set(this.hipsRest.x + (swayX * 0.012 + g.hipsX) * s, this.hipsRest.y + g.hipsY * s - Math.max(0, breath) * 0.001, this.hipsRest.z);
     B.hips.rotation.set(0, swayX * 0.04, swayZ * 0.025);
     B.spine.rotation.set(breath * 0.012 + this.attitude.lean + g.spineX, -swayX * 0.03, -swayZ * 0.02);
     if (B.chest) B.chest.rotation.set(breath * 0.018, 0, 0);
@@ -276,11 +323,12 @@ export class Rika3D {
     const armDown = 1.32;
     B.leftShoulder && B.leftShoulder.rotation.set(0, 0, breath * 0.015);
     B.rightShoulder && B.rightShoulder.rotation.set(0, 0, -breath * 0.015);
-    B.leftUpperArm.rotation.set(0.05, 0.1, -armDown + breath * 0.02 + swayZ * 0.02);
-    B.leftLowerArm.rotation.set(0, -0.25, 0);
+    const st = g.stretch;
+    B.leftUpperArm.rotation.set(0.05, lerp(0.1, -0.3, st), lerp(-armDown + breath * 0.02 + swayZ * 0.02, 1.25, st));
+    B.leftLowerArm.rotation.set(0, lerp(-0.25, -0.5, st), 0);
     const w = g.wave;
-    B.rightUpperArm.rotation.set(0.05, lerp(-0.1, -0.75, w), lerp(armDown - breath * 0.02 + swayZ * 0.02, 0.95, w));
-    B.rightLowerArm.rotation.set(0, lerp(0.25, -0.2, w), w * (-1.85 + 0.3 * Math.sin(this.t * 10)));
+    B.rightUpperArm.rotation.set(0.05, lerp(lerp(-0.1, -0.75, w), 0.3, st), lerp(lerp(armDown - breath * 0.02 + swayZ * 0.02, 0.95, w), -1.25, st));
+    B.rightLowerArm.rotation.set(0, lerp(lerp(0.25, -0.2, w), 0.5, st), w * (-1.85 + 0.3 * Math.sin(this.t * 10)));
     for (const f of this.fingers) {
       const sign = f.side === 'left' ? -1 : 1;
       if (f.thumb) f.b.rotation.set(0, sign * 0.25 * (1 - w), 0);
@@ -297,7 +345,7 @@ export class Rika3D {
       if (this.speech) this.gazeTarget = { x: rand(-0.1, 0.1), y: rand(-0.05, 0.05) };
       this.nextGlance = away ? rand(0.8, 1.8) : rand(2.5, 6);
     }
-    const gt = { x: this.gazeTarget.x + this.attitude.glance, y: this.gazeTarget.y - this.attitude.headDown };
+    const gt = { x: (g.gazeX ?? this.gazeTarget.x) + this.attitude.glance, y: this.gazeTarget.y - this.attitude.headDown };
     this.gaze.x = damp(this.gaze.x, gt.x, 14, dt);
     this.gaze.y = damp(this.gaze.y, gt.y, 14, dt);
     const headPos = B.head.getWorldPosition(new THREE.Vector3());
@@ -320,6 +368,8 @@ export class Rika3D {
 
     // Mouth: from audio loudness or from the text's vowel timeline.
     this._updateSpeech(dt);
+    if (!this.speech && g.yawn) { this.mouthTarget.oh = g.yawn * 0.9; this.mouthTarget.aa = g.yawn * 0.5; }
+    if (!this.speech && g.hum) this.mouthTarget.ou = 0.15 + 0.1 * Math.sin(t * 6);
     for (const k in this.mouth) this.mouth[k] = damp(this.mouth[k], this.mouthTarget[k], 22, dt);
 
     // Expressions: blend the face, keep eyes and mouth readable.
@@ -332,11 +382,15 @@ export class Rika3D {
       this.weights[k] = damp(this.weights[k] ?? 0, v, 6, dt);
       em.setValue(k, this.weights[k]);
     }
-    em.setValue('blink', happyEyes ? 0 : Math.min(1, Math.max(this.blink, lidBase)));
+    em.setValue('blink', happyEyes ? 0 : Math.min(1, Math.max(this.blink, lidBase, g.eyesShut, g.hum * 0.6, this.drowsy ? 0.15 : 0)));
     const mouthScale = (this.weights.happy ?? 0) > 0.6 ? 0.5 : 1;
     for (const k in this.mouth) em.setValue(k, this.mouth[k] * mouthScale);
 
     vrm.update(dt);
+    const hp = B.hips.getWorldPosition(new THREE.Vector3());
+    this.shadow.position.x = hp.x;
+    this.shadow.position.z = hp.z + 0.02;
+    this.shadow.scale.setScalar(this.scale);
   }
 
   _updateSpeech(dt) {

@@ -59,7 +59,7 @@ Future<String> modelPath() async {
     await rootBundle.load('assets/viewer/models/rika.vrm');
     return 'models/rika.vrm';
   } catch (_) {
-    return 'models/sample.vrm';
+    return 'models/standin.vrm';
   }
 }
 
