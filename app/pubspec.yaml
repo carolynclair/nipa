@@ -37,6 +37,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   http: ^1.6.0
   shared_preferences: ^2.5.6
+  webview_flutter: ^4.13.0
 
 dev_dependencies:
   flutter_test:
@@ -64,6 +65,9 @@ flutter:
     - assets/rika/
     - assets/rooms/
     - assets/items/
+    - assets/viewer/
+    - assets/viewer/vendor/
+    - assets/viewer/models/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

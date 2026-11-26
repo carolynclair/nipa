@@ -10,7 +10,7 @@ import 'memory.dart';
 const backendUrl = String.fromEnvironment('NIPA_URL');
 const backendToken = String.fromEnvironment('NIPA_TOKEN');
 
-enum Face { calm, happy, curious, surprised }
+enum Face { calm, happy, curious, surprised, sad, pouty, shy, sleepy }
 
 Face faceFromName(String? s) => Face.values.firstWhere((f) => f.name == s, orElse: () => Face.calm);
 
@@ -21,11 +21,15 @@ class Turn {
   Map<String, String> toJson() => {'role': fromUser ? 'user' : 'assistant', 'content': text};
 }
 
+/// Short body motions 3D Rika can make alongside a reply.
+const gestures = {'none', 'nod', 'tilt', 'shake', 'bounce', 'flinch', 'wave'};
+
 class RikaReply {
-  RikaReply(this.text, this.face, this.activity);
+  RikaReply(this.text, this.face, this.activity, {this.gesture = 'none'});
   final String text;
   final Face face;
   final String activity;
+  final String gesture;
 }
 
 class RikaApi {
@@ -55,7 +59,9 @@ class RikaApi {
       'message': message,
       'localTime': '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
     });
-    return RikaReply('${j['reply'] ?? 'Mii~?'}', faceFromName(j['face'] as String?), '${j['activity'] ?? ''}');
+    final g = '${j['gesture'] ?? 'none'}';
+    return RikaReply('${j['reply'] ?? 'Mii~?'}', faceFromName(j['face'] as String?), '${j['activity'] ?? ''}',
+        gesture: gestures.contains(g) ? g : 'none');
   }
 
   Future<Reflection> reflect(Memory memory, List<Turn> transcript) async {
@@ -75,12 +81,18 @@ class RikaApi {
       return RikaReply('Mii~? A pee-dee-eff? Is it something you eat? Teach me, teach me!', Face.curious, 'tilting her head');
     }
     if (m.contains('hello') || m.contains('hi ') || m == 'hi' || m.contains('home')) {
-      return RikaReply('Welcome back! Nipah~!', Face.happy, 'waving at you');
+      return RikaReply('Welcome back! Nipah~!', Face.happy, 'waving at you', gesture: 'wave');
     }
     if (m.contains('?')) {
       return RikaReply('Hmm... I don\'t know that one yet. Can you explain it to me?', Face.curious, 'thinking hard');
     }
-    return RikaReply('Mii~ I see! I\'ll remember that.', Face.calm, 'listening to you');
+    if (m.contains('sad') || m.contains('tired') || m.contains('bad day')) {
+      return RikaReply('Mii... come here. Rika will pat your head, so it\'s okay now.', Face.sad, 'sitting close to you');
+    }
+    if (m.contains('cute') || m.contains('love')) {
+      return RikaReply('Eh?! S-saying that so suddenly... mii~', Face.shy, 'hiding her smile');
+    }
+    return RikaReply('Mii~ I see! I\'ll remember that.', Face.calm, 'listening to you', gesture: 'nod');
   }
 
   Reflection _demoReflection(List<Turn> transcript) {

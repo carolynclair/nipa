@@ -16,16 +16,16 @@ const _sprites = {
   'surprised': 'assets/rika/rika_surprised.png',
 };
 
-/// Which sprite shows for a face, given blink and mouth state. Calm and
-/// curious share the base frames (curious adds a head tilt); happy and
-/// surprised hold their own face.
+/// Which sprite shows for a face, given blink and mouth state, in the 2D
+/// fallback. Calm and curious share the base frames (curious adds a head
+/// tilt); happy and surprised hold their own face.
 String spriteFor(Face face, {required bool blinking, required bool mouthOpen, bool wide = false}) {
-  if (face == Face.calm || face == Face.curious) {
-    if (mouthOpen) return wide ? 'talk_wide' : 'talk';
-    if (blinking) return 'blink';
-    return 'calm';
-  }
-  return face.name;
+  // The 2D art only has happy and surprised faces; the rest borrow the closest.
+  if (face == Face.happy || face == Face.shy) return 'happy';
+  if (face == Face.surprised) return 'surprised';
+  if (mouthOpen) return wide ? 'talk_wide' : 'talk';
+  if (blinking || face == Face.sleepy) return 'blink';
+  return 'calm';
 }
 
 /// Rika: breathes, blinks on her own, moves her mouth while talking, hops when tapped.

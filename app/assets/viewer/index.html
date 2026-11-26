@@ -35,6 +35,8 @@
   #panel input { width: 100%; padding: 6px 8px; border: 1px solid #d9d0ee; border-radius: 8px; font: inherit; font-size: 13px; margin-top: 4px; }
   #panel label { font-size: 13px; display: flex; gap: 6px; align-items: center; }
   #loading { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 14px; text-shadow: 0 1px 3px #000; pointer-events: none; }
+  body.embed #top, body.embed #log, body.embed #bar, body.embed #panel { display: none; }
+  body.embed #stage { max-width: none; }
   .typing span { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: #9b8bbf; animation: dot 1s infinite; }
   .typing span:nth-child(2) { animation-delay: .15s } .typing span:nth-child(3) { animation-delay: .3s }
   @keyframes dot { 50% { transform: translateY(-4px); opacity: .5; } }
@@ -75,18 +77,23 @@
 import { Rika3D } from './rika3d.js';
 
 const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+// Inside the Android app the chat UI is Flutter's; this page only draws Rika and her room.
+const embed = params.has('embed');
+if (embed) document.body.classList.add('embed');
+const toApp = (msg) => window.Nipa?.postMessage(JSON.stringify(msg));
 const store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
                 set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 
 // ---- Time of day: room, light on Rika, mood of the frame ----
 const phaseFor = (h) => (h >= 20 || h < 6) ? 'night' : h >= 17 ? 'sunset' : 'morning';
-const roomFor = (p) => `rooms/room_${p}.jpg`;
+const roomFor = (p) => `../rooms/room_${p}.jpg`;
 const shades = {
   morning: 'radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(40,20,0,.22))',
   sunset: 'radial-gradient(ellipse at 20% 30%, rgba(255,150,60,.12), transparent 50%), radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(60,10,30,.4))',
   night: 'radial-gradient(ellipse at 50% 40%, rgba(255,190,120,.08), transparent 45%), radial-gradient(ellipse at 50% 45%, transparent 35%, rgba(5,5,30,.55))',
 };
-let phase = new URLSearchParams(location.search).get('phase') || phaseFor(new Date().getHours());
+let phase = params.get('phase') || phaseFor(new Date().getHours());
 let flip = false;
 function setPhase(p) {
   phase = p;
@@ -118,7 +125,7 @@ const motes = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.rand
 
 // ---- Rika ----
 let rika;
-const modelUrl = new URLSearchParams(location.search).get('model') || 'models/sample.vrm';
+const modelUrl = params.get('model') || 'models/sample.vrm';
 setPhase(phase);
 rika = await Rika3D.create($('rika'), { model: modelUrl });
 window.rika = rika;
@@ -174,7 +181,7 @@ function typing() {
 async function rikaSays(text, face = 'calm', activity) {
   rika.setFace(face);
   if (activity) $('activity').textContent = activity;
-  bubble(text, false);
+  if (!embed) bubble(text, false);
   blip(880, 1320, 0.08, 0.03);
   await say(text);
 }
@@ -227,12 +234,13 @@ $('bar').onsubmit = async (e) => {
 // ---- Touch: head pats and pokes ----
 let pats = 0, patT = 0;
 rika.onTouch = (part) => {
+  toApp({ type: 'touch', part });
   buzz(part === 'head' ? 15 : 25);
   if (part === 'head') {
     pats = performance.now() - patT < 1500 ? pats + 1 : 1; patT = performance.now();
     rika.setFace(pats > 2 ? 'shy' : 'happy');
     blip(1200, 1600, 0.1, 0.03);
-    if (pats === 3) rikaSays('Nipah~ more pats, please!', 'shy', 'enjoying head pats');
+    if (pats === 3 && !embed) rikaSays('Nipah~ more pats, please!', 'shy', 'enjoying head pats');
   } else {
     rika.setFace('surprised');
     blip(700, 400, 0.12, 0.04);
@@ -258,8 +266,21 @@ $('vrmFile').onchange = async () => {
   catch { rikaSays('Mii... that file didn\'t work. Is it a .vrm?', 'sad', 'confused'); }
 };
 
-// Greeting
-setTimeout(() => { rika.gesture('wave'); rikaSays('Mii~? Oh! You came to see me! Nipah~!', 'happy', 'waving at you'); }, 600);
+// The app drives her through this small API (Flutter calls it with runJavaScript).
+window.nipa = {
+  say: (text, face = 'calm', gesture = 'none') => { if (gesture !== 'none') rika.gesture(gesture); return rikaSays(text, face); },
+  face: (f) => rika.setFace(f),
+  gesture: (g) => rika.gesture(g),
+  phase: (p) => setPhase(p),
+  framing: (f) => rika.setFraming(f),
+  thinking: (on) => { if (on) { rika.gesture('tilt'); rika.pointer = { x: 0.3, y: 0.35 }; rika.pointerT = rika.t; } },
+  typing: () => { rika.pointer = { x: 0, y: -0.35 }; rika.pointerT = rika.t; },
+  model: async (url) => { try { await rika.setModel(url); toApp({ type: 'model', ok: true }); } catch (e) { toApp({ type: 'model', ok: false, error: String(e) }); } },
+};
+toApp({ type: 'ready' });
+
+// Greeting (the app greets on its own, with memory)
+if (!embed) setTimeout(() => { rika.gesture('wave'); rikaSays('Mii~? Oh! You came to see me! Nipah~!', 'happy', 'waving at you'); }, 600);
 </script>
 </body>
 </html>

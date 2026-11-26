@@ -5,13 +5,17 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'memory.dart';
 import 'rika.dart';
+import 'rika3d.dart';
 import 'room.dart';
 import 'room_items.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.api, required this.store});
+  const HomeScreen({super.key, required this.api, required this.store, this.use3D = true});
   final RikaApi api;
   final MemoryStore store;
+
+  /// 3D Rika in a WebView; tests and devices without WebGL use the 2D sprites.
+  final bool use3D;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -31,6 +35,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Timer? _faceTimer;
   final _input = TextEditingController();
   final Set<String> _fresh = {}; // room items that just appeared
+  final _stage = RikaStage();
+  late bool _show3D = widget.use3D;
 
   @override
   void initState() {
@@ -71,7 +77,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused) _reflect();
   }
 
-  void _say(String text, Face face, String activity, {bool record = true}) {
+  void _say(String text, Face face, String activity, {bool record = true, String gesture = 'none'}) {
+    if (_show3D) _stage.say(text, face.name, gesture: gesture);
     setState(() {
       if (record) _history.add(Turn(false, text));
       _bubbles.add(_Bubble(false, text));
@@ -104,12 +111,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _waiting = true;
       _activity = 'thinking...';
     });
+    if (_show3D) _stage.thinking();
     final past = List<Turn>.of(_history);
     _history.add(Turn(true, text));
     try {
       final r = await widget.api.chat(memory, past, text);
       if (!mounted) return;
-      _say(r.text, r.face, r.activity);
+      _say(r.text, r.face, r.activity, gesture: r.gesture);
     } catch (_) {
       if (!mounted) return;
       _history.removeLast();
@@ -157,6 +165,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _say('Nipah~! ♡', Face.happy, 'hopping', record: false);
   }
 
+  // 3D Rika reacts to touches herself; only a few head pats in a row get words.
+  int _pats = 0;
+  DateTime _lastPat = DateTime(2000);
+
+  void _touched(String part) {
+    if (part != 'head' || _waiting) return;
+    final now = DateTime.now();
+    _pats = now.difference(_lastPat).inMilliseconds < 1500 ? _pats + 1 : 1;
+    _lastPat = now;
+    if (_pats == 3) _say('Nipah~ more pats, please!', Face.shy, 'enjoying head pats', record: false);
+  }
+
   void _showMemories() {
     final m = _memory;
     if (m == null) return;
@@ -185,27 +205,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Scaffold(
       body: Stack(
         children: [
-          Positioned.fill(child: RoomView(phase: _phase)),
+          if (_show3D)
+            Positioned.fill(
+              child: Rika3DView(
+                stage: _stage,
+                phase: _phase,
+                onTouch: _touched,
+                onFailed: () {
+                  if (mounted) setState(() => _show3D = false);
+                },
+              ),
+            )
+          else
+            Positioned.fill(child: RoomView(phase: _phase)),
           if (_memory != null)
-            Positioned.fill(child: RoomItemsLayer(items: _memory!.roomItems(), fresh: _fresh, tint: tintFor(_phase))),
-          // Rika stands on the tatami, lower centre.
-          Align(
-            alignment: const Alignment(0, 0.62),
-            child: FractionallySizedBox(
-              heightFactor: 0.56,
-              child: RikaView(face: _face, talking: _talking, tint: tintFor(_phase), onTap: _tapRika),
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: _show3D, // let touches reach 3D Rika
+                child: RoomItemsLayer(items: _memory!.roomItems(), fresh: _fresh, tint: tintFor(_phase)),
+              ),
             ),
-          ),
+          // 2D fallback: Rika stands on the tatami, lower centre.
+          if (!_show3D)
+            Align(
+              alignment: const Alignment(0, 0.62),
+              child: FractionallySizedBox(
+                heightFactor: 0.56,
+                child: RikaView(face: _face, talking: _talking, tint: tintFor(_phase), onTap: _tapRika),
+              ),
+            ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               child: Column(
                 children: [
                   _TopBar(activity: _activity, days: _memory?.daysTogether() ?? 1, demo: widget.api.isDemo, onMemories: _showMemories),
-                  const SizedBox(height: 8),
-                  for (final b in visible) _BubbleView(b, key: ObjectKey(b)),
+                  // Bubbles sit low, above the input, so they never cover her face.
                   const Spacer(),
-                  _InputBar(controller: _input, waiting: _waiting, onSend: _send),
+                  for (final b in visible) _BubbleView(b, key: ObjectKey(b)),
+                  const SizedBox(height: 4),
+                  _InputBar(controller: _input, waiting: _waiting, onSend: _send, onTyping: _show3D ? _stage.typing : null),
                 ],
               ),
             ),
@@ -279,10 +318,11 @@ class _BubbleView extends StatelessWidget {
 }
 
 class _InputBar extends StatelessWidget {
-  const _InputBar({required this.controller, required this.waiting, required this.onSend});
+  const _InputBar({required this.controller, required this.waiting, required this.onSend, this.onTyping});
   final TextEditingController controller;
   final bool waiting;
   final VoidCallback onSend;
+  final VoidCallback? onTyping; // she glances down at what you're typing
 
   @override
   Widget build(BuildContext context) {
@@ -296,6 +336,7 @@ class _InputBar extends StatelessWidget {
               controller: controller,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onSend(),
+              onChanged: onTyping == null ? null : (_) => onTyping!(),
               decoration: const InputDecoration(border: InputBorder.none, hintText: 'Talk to Rika...'),
             ),
           ),

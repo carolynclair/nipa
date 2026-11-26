@@ -9,7 +9,7 @@ void main() {
   testWidgets('home screen greets, chats in demo mode and remembers', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final store = MemoryStore();
-    await tester.pumpWidget(MaterialApp(home: HomeScreen(api: RikaApi(), store: store)));
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(api: RikaApi(), store: store, use3D: false)));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.textContaining("I'm Rika"), findsOneWidget);
 
