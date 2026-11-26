@@ -10,12 +10,13 @@ Personal, non-commercial project. Rika is inspired by a character from *Higurash
 | --- | --- |
 | `app/` | Flutter app (Android). Rika's animated room, chat, and on-device memory. |
 | `backend/` | Cloudflare Worker that holds the Claude API key and talks to Claude. |
-| `art/` | Source art (Rika sprites, rooms). The app's copies live in `app/assets/`. |
+| `art/` | Source art. Rooms (768x1344) and Rika's frames: each differs from `rika_base.png` only in the eyes or mouth, so frames swap in place. `art/sprites/` has them cut out. Made locally with ComfyUI + NoobAI-XL v1.1 (inpainting for eyes and mouth). The app's copies live in `app/assets/`. |
+| `demo/` | A small browser demo of the look and feel (keyword script, no AI): `python -m http.server 8765`, then open http://127.0.0.1:8765/demo/ |
 
 ## Phase 0 prototype: what works
 
 - **Rika is alive:** she breathes, blinks every few seconds, flaps her mouth while talking, and hops when you tap her.
-- **Her face follows what she says:** each reply carries a hidden tag (calm, happy, curious, surprised) that picks the expression.
+- **Her face follows what she says:** each reply carries a hidden tag (calm, happy, curious, surprised) that picks the expression. All six frames are one drawing, so swaps never jump; curious adds a little head tilt, and talking mixes two mouth shapes.
 - **Her room follows your clock:** morning, sunset and night backgrounds, with matching light on her.
 - **She remembers:** after every few messages (and when you leave the app) the conversation is turned into memories on the phone: what she was taught and how well she understands it (level 1-5), facts about you, your interests, and a diary line.
 - **She's genuinely curious:** she asks one real follow-up about what you care about, and her questions get smarter as her understanding levels rise. After each talk she notes up to 2 things she still wonders about, and opens your next visit with one ("I was thinking while you were gone...").

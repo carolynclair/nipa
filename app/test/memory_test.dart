@@ -81,6 +81,8 @@ void main() {
     expect(spriteFor(Face.calm, blinking: false, mouthOpen: false), 'calm');
     expect(spriteFor(Face.calm, blinking: true, mouthOpen: false), 'blink');
     expect(spriteFor(Face.calm, blinking: true, mouthOpen: true), 'talk');
+    expect(spriteFor(Face.calm, blinking: false, mouthOpen: true, wide: true), 'talk_wide');
+    expect(spriteFor(Face.curious, blinking: true, mouthOpen: false), 'blink');
     expect(spriteFor(Face.happy, blinking: true, mouthOpen: true), 'happy');
     expect(faceFromName('surprised'), Face.surprised);
     expect(faceFromName('angry'), Face.calm);

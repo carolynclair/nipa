@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nipa demo</title>
+<style>
+  :root { --ink:#2a2140; --paper:#fbf7ff; --accent:#7a5cc7; --line:#d9ccf2; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:#14101f; font-family: system-ui, sans-serif; color:var(--ink); }
+  .phone { position:relative; width:min(100vw, calc(100vh * 768 / 1344)); aspect-ratio:768/1344; margin:0 auto; overflow:hidden; }
+  .room { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transition:opacity .8s; }
+  .rika { position:absolute; left:50%; bottom:19%; height:54%; transform:translateX(-50%); }
+  .rika img { position:absolute; left:0; bottom:0; height:100%; visibility:hidden; }
+  .rika img.on { visibility:visible; }
+  .rika .sizer { position:relative; visibility:hidden; height:100%; }
+  .box { position:absolute; left:4%; right:4%; bottom:2%; min-height:12%; padding:10px 14px 12px; background:color-mix(in srgb, var(--paper) 92%, transparent);
+         border:2px solid var(--line); border-radius:14px; box-shadow:0 4px 18px #0006; }
+  .name { position:absolute; top:-14px; left:14px; background:var(--accent); color:#fff; font-weight:700; padding:2px 12px; border-radius:10px; font-size:14px; }
+  .text { font-size:clamp(14px, 2.2vh, 18px); line-height:1.4; min-height:2.8em; }
+  .bar { position:absolute; top:8px; left:8px; right:8px; display:flex; flex-wrap:wrap; gap:6px; }
+  .bar button { border:0; border-radius:999px; padding:6px 10px; font-size:13px; background:#ffffffd0; color:var(--ink); cursor:pointer; }
+  .bar button.sel { background:var(--accent); color:#fff; }
+  .say { display:flex; gap:6px; margin-top:6px; }
+  .say input { flex:1; min-width:0; padding:6px 10px; border-radius:10px; border:1px solid var(--line); font:inherit; }
+  .say button { border:0; border-radius:10px; padding:6px 12px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <img class="room" id="room" src="../art/room_morning.png" alt="Rika's room">
+  <div class="rika" id="rika">
+    <img class="sizer" src="../art/sprites/rika_base.png" alt="">
+    <img data-f="base" class="on" src="../art/sprites/rika_base.png" alt="Rika">
+    <img data-f="blink" src="../art/sprites/rika_base_blink.png" alt="">
+    <img data-f="talk_a" src="../art/sprites/rika_talk_a.png" alt="">
+    <img data-f="talk_b" src="../art/sprites/rika_talk_b.png" alt="">
+    <img data-f="nipah" src="../art/sprites/rika_nipah.png" alt="">
+    <img data-f="surprised" src="../art/sprites/rika_surprised.png" alt="">
+  </div>
+  <div class="bar">
+    <button data-t="morning" class="sel">Morning</button><button data-t="sunset">Sunset</button><button data-t="night">Night</button>
+    <button data-e="base" class="sel">Smile</button><button data-e="nipah">Nipah</button><button data-e="surprised">Surprised</button>
+  </div>
+  <div class="box">
+    <div class="name">Rika</div>
+    <div class="text" id="text"></div>
+    <form class="say" id="say"><input id="in" placeholder="Say something to Rika…" autocomplete="off"><button>Send</button></form>
+  </div>
+</div>
+<script>
+const frames = {}; document.querySelectorAll('#rika img[data-f]').forEach(i => frames[i.dataset.f] = i);
+let mood = 'base', talking = false, blinking = false;
+function show(f){ for (const k in frames) frames[k].classList.toggle('on', k === f); }
+function rest(){ show(blinking && mood === 'base' ? 'blink' : mood); }
+
+function blink(){
+  if (!talking && mood === 'base') { blinking = true; rest(); setTimeout(() => { blinking = false; rest(); }, 140); }
+  setTimeout(blink, 2500 + Math.random() * 3500);
+}
+setTimeout(blink, 1500);
+
+const textEl = document.getElementById('text');
+let sayToken = 0;
+function say(line, m = 'base'){
+  const tok = ++sayToken; mood = m; talking = true; textEl.textContent = ''; let i = 0, flap = 0;
+  const step = () => {
+    if (tok !== sayToken) return;
+    if (i < line.length) {
+      textEl.textContent += line[i++];
+      if (mood === 'base') show(/[\s.,!?~…]/.test(line[i-1]) ? 'base' : (flap++ % 4 < 2 ? 'talk_a' : 'talk_b'));
+      setTimeout(step, 45);
+    } else { talking = false; rest(); }
+  };
+  step();
+}
+
+const room = document.getElementById('room');
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('sel', x === b));
+  room.src = '../art/room_' + b.dataset.t + '.png';
+  document.getElementById('rika').style.filter = { morning: 'none', sunset: 'sepia(.25) saturate(1.2) brightness(.92) hue-rotate(-10deg)', night: 'brightness(.62) saturate(.8) hue-rotate(12deg)' }[b.dataset.t];
+});
+document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-e]').forEach(x => x.classList.toggle('sel', x === b));
+  mood = b.dataset.e; rest();
+});
+
+// Tiny stand-in for the real brain: Rika doesn't know modern things yet, and remembers what you teach her.
+const known = new Set(JSON.parse((() => { try { return localStorage.getItem('nipa_known') || '[]'; } catch { return '[]'; } })()));
+const modern = ['pdf','computer','pc','phone','internet','linux','app','email','wifi','file','website','ai','smartphone','laptop'];
+document.getElementById('say').onsubmit = e => {
+  e.preventDefault(); const v = document.getElementById('in').value.trim(); if (!v) return; document.getElementById('in').value = '';
+  const words = v.toLowerCase().match(/[a-z]+/g) || [];
+  const teach = v.match(/^(?:a|an)?\s*([a-z]+)\s+is\s+(.+)/i);
+  if (teach) { known.add(teach[1].toLowerCase()); try { localStorage.setItem('nipa_known', JSON.stringify([...known])); } catch {}
+    return say(`A ${teach[1]} is ${teach[2].replace(/[.!]$/,'')}… Rika will remember that! Nipah~☆`, 'nipah'); }
+  const unknown = words.find(w => modern.includes(w) && !known.has(w));
+  if (unknown) return say(`Mii~? What is a "${unknown.toUpperCase()}"…? Is it something from your world? Will you teach Rika?`, 'surprised');
+  const k = words.find(w => known.has(w));
+  if (k) return say(`Oh! A ${k}! Rika remembers you told her about that. Mii~ ♪`, 'nipah');
+  say('Mii~ ♪ Rika is listening. Tell her more about your world?');
+};
+
+say('Mii~? Good morning! This is Rika\'s room in Hinamizawa. Ask her something… even if she might not know it yet.');
+</script>
+</body>
+</html>

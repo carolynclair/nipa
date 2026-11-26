@@ -192,7 +192,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Align(
             alignment: const Alignment(0, 0.62),
             child: FractionallySizedBox(
-              widthFactor: 0.8,
+              heightFactor: 0.56,
               child: RikaView(face: _face, talking: _talking, tint: tintFor(_phase), onTap: _tapRika),
             ),
           ),

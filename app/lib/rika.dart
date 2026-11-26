@@ -5,24 +5,26 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 
+// One drawing in six frames: each differs from the base only in the eyes
+// or mouth, so swapping them never makes her jump.
 const _sprites = {
   'calm': 'assets/rika/rika_base.png',
   'blink': 'assets/rika/rika_base_blink.png',
   'talk': 'assets/rika/rika_talk_a.png',
-  'happy': 'assets/rika/rika_exp_happy.png',
-  'curious': 'assets/rika/rika_exp_curious.png',
-  'surprised': 'assets/rika/rika_exp_surprised.png',
+  'talk_wide': 'assets/rika/rika_talk_b.png',
+  'happy': 'assets/rika/rika_nipah.png',
+  'surprised': 'assets/rika/rika_surprised.png',
 };
 
-/// Which sprite shows for a face, given blink and mouth state.
-String spriteFor(Face face, {required bool blinking, required bool mouthOpen}) {
-  if (face == Face.calm) {
-    if (mouthOpen) return 'talk';
+/// Which sprite shows for a face, given blink and mouth state. Calm and
+/// curious share the base frames (curious adds a head tilt); happy and
+/// surprised hold their own face.
+String spriteFor(Face face, {required bool blinking, required bool mouthOpen, bool wide = false}) {
+  if (face == Face.calm || face == Face.curious) {
+    if (mouthOpen) return wide ? 'talk_wide' : 'talk';
     if (blinking) return 'blink';
     return 'calm';
   }
-  // Expressions keep their own face; only the calm face blinks and talks for now.
-  if (face == Face.curious && blinking) return 'blink';
   return face.name;
 }
 
@@ -48,6 +50,7 @@ class _RikaViewState extends State<RikaView> with TickerProviderStateMixin {
   Timer? _mouthTimer;
   bool _blinking = false;
   bool _mouthOpen = false;
+  bool _wide = false; // which open-mouth frame, varied so speech looks natural
 
   @override
   void initState() {
@@ -90,7 +93,10 @@ class _RikaViewState extends State<RikaView> with TickerProviderStateMixin {
     void flap() {
       _mouthTimer = Timer(Duration(milliseconds: 100 + _rng.nextInt(90)), () {
         if (!mounted || !widget.talking) return;
-        setState(() => _mouthOpen = !_mouthOpen);
+        setState(() {
+          _mouthOpen = !_mouthOpen;
+          if (_mouthOpen) _wide = _rng.nextInt(3) == 0;
+        });
         flap();
       });
     }
@@ -114,7 +120,7 @@ class _RikaViewState extends State<RikaView> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final current = spriteFor(widget.face, blinking: _blinking, mouthOpen: _mouthOpen);
+    final current = spriteFor(widget.face, blinking: _blinking, mouthOpen: _mouthOpen, wide: _wide);
     Widget sprites = Stack(
       children: [
         // All sprites stay laid out so swapping is instant (no decode flicker).
@@ -146,7 +152,14 @@ class _RikaViewState extends State<RikaView> with TickerProviderStateMixin {
             ),
           );
         },
-        child: sprites,
+        // Curious: a small head tilt, like she's puzzling something out.
+        child: AnimatedRotation(
+          turns: widget.face == Face.curious ? -0.012 : 0,
+          alignment: Alignment.bottomCenter,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOutBack,
+          child: sprites,
+        ),
       ),
     );
   }
