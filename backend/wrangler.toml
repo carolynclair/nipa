@@ -1,0 +1,19 @@
+name = "nipa-backend"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+CHAT_MODEL = "claude-opus-5-5"
+REFLECT_MODEL = "claude-opus-5-5"
+
+# Secrets (set with `npx wrangler secret put NAME`):
+#   ANTHROPIC_API_KEY  - your Claude API key
+#   APP_TOKEN          - a long random string; the phone app sends it in X-App-Token
+#   TTS_API_KEY        - optional: ElevenLabs or OpenAI key for Rika's voice
+#
+# Rika's voice (optional). Set TTS_PROVIDER to "elevenlabs" (and TTS_VOICE to a
+# voice id from your ElevenLabs voice library) or "openai" (TTS_VOICE defaults
+# to "coral"), then add the TTS_API_KEY secret.
+# TTS_PROVIDER = "elevenlabs"
+# TTS_VOICE = ""

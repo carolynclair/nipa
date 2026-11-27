@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rika 3D</title>
+<style>
+  :root { --ink: #2b2140; --bubble: rgba(255,255,255,.92); --me: #7b5cd6; --glass: rgba(20,14,36,.42); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #120d1e; color: var(--ink); font: 15px/1.4 system-ui, sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; max-width: 520px; margin: 0 auto; overflow: hidden; }
+  /* Painted room behind her, softly out of focus so she reads as the subject. */
+  #room { position: absolute; inset: -4%; background: center/cover no-repeat; filter: blur(2.5px) saturate(1.05); transform: scale(1.04); transition: opacity 1.2s; }
+  #room.b { opacity: 0; }
+  #shade { position: absolute; inset: 0; pointer-events: none; transition: background 1.2s;
+    background: radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(0,0,0,.35)); }
+  #motes { position: absolute; inset: 0; pointer-events: none; }
+  canvas#rika { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #top { position: absolute; top: 0; left: 0; right: 0; padding: 12px 12px 0; display: flex; gap: 8px; align-items: center; color: #fff; }
+  #activity { flex: 1; font-size: 13px; text-shadow: 0 1px 3px rgba(0,0,0,.6); opacity: .95; }
+  .chip { background: var(--glass); color: #fff; border: 0; border-radius: 999px; padding: 7px 11px; font: inherit; font-size: 13px; backdrop-filter: blur(8px); }
+  #log { position: absolute; left: 0; right: 0; bottom: 76px; max-height: 34%; overflow-y: auto; padding: 0 12px; display: flex; flex-direction: column; gap: 6px;
+    mask-image: linear-gradient(transparent, #000 30%); }
+  .msg { max-width: 82%; padding: 8px 12px; border-radius: 16px; background: var(--bubble); box-shadow: 0 2px 8px rgba(0,0,0,.15); animation: pop .25s ease-out; }
+  .msg.me { align-self: flex-end; background: var(--me); color: #fff; }
+  @keyframes pop { from { transform: translateY(6px) scale(.97); opacity: 0; } }
+  #bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px; display: flex; gap: 8px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  #bar input { flex: 1; border: 0; border-radius: 999px; padding: 12px 16px; font: inherit; background: var(--bubble); color: var(--ink); outline: none; }
+  #bar button { border: 0; border-radius: 999px; width: 46px; background: var(--me); color: #fff; font-size: 18px; }
+  #panel { position: absolute; top: 52px; right: 12px; width: min(300px, calc(100% - 24px)); background: rgba(255,255,255,.96); border-radius: 14px; padding: 12px; display: none; box-shadow: 0 6px 24px rgba(0,0,0,.3); }
+  #panel.open { display: block; }
+  #panel h4 { margin: 8px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #776a92; }
+  #panel .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  #panel button { border: 1px solid #d9d0ee; background: #f6f2ff; color: var(--ink); border-radius: 8px; padding: 5px 9px; font: inherit; font-size: 13px; }
+  #panel input { width: 100%; padding: 6px 8px; border: 1px solid #d9d0ee; border-radius: 8px; font: inherit; font-size: 13px; margin-top: 4px; }
+  #panel label { font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  #loading { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 14px; text-shadow: 0 1px 3px #000; pointer-events: none; }
+  body.embed #top, body.embed #log, body.embed #bar, body.embed #panel { display: none; }
+  body.embed #stage { max-width: none; }
+  .typing span { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: #9b8bbf; animation: dot 1s infinite; }
+  .typing span:nth-child(2) { animation-delay: .15s } .typing span:nth-child(3) { animation-delay: .3s }
+  @keyframes dot { 50% { transform: translateY(-4px); opacity: .5; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="room"></div><div id="room2" class="b" style="position:absolute;inset:-4%;background:center/cover no-repeat;filter:blur(2.5px);transform:scale(1.04);transition:opacity 1.2s"></div>
+  <canvas id="motes"></canvas>
+  <canvas id="rika"></canvas>
+  <div id="shade"></div>
+  <div id="loading">Rika is getting ready…</div>
+  <div id="top">
+    <div id="activity">looking around</div>
+    <button class="chip" id="ambBtn" title="Room sounds">🎐</button>
+    <button class="chip" id="voiceBtn" title="Voice">🔈</button>
+    <button class="chip" id="frameBtn">Full</button>
+    <button class="chip" id="menuBtn">⋯</button>
+  </div>
+  <div id="panel">
+    <h4>Face</h4>
+    <div class="row" id="faces"></div>
+    <h4>Gesture</h4>
+    <div class="row" id="gestures"></div>
+    <h4>Time of day</h4>
+    <div class="row" id="phases"></div>
+    <h4>Brain</h4>
+    <label>Backend URL<br></label>
+    <input id="url" placeholder="https://nipa-backend.….workers.dev (empty = demo replies)">
+    <input id="token" placeholder="App token" type="password">
+    <h4>Model</h4>
+    <input id="vrmFile" type="file" accept=".vrm">
+  </div>
+  <div id="log"></div>
+  <form id="bar"><input id="text" placeholder="Talk to Rika…" autocomplete="off"><button>➤</button></form>
+</div>
+
+<script type="module">
+import { Rika3D } from './rika3d.js';
+import { Rika2D } from './rika2d.js';
+import { Ambience } from './ambience.js';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+// Inside the Android app the chat UI is Flutter's; this page only draws Rika and her room.
+const embed = params.has('embed');
+if (embed) document.body.classList.add('embed');
+const toApp = (msg) => window.Nipa?.postMessage(JSON.stringify(msg));
+const store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+
+// ---- Time of day: room, light on Rika, mood of the frame ----
+const phaseFor = (h) => (h >= 20 || h < 6) ? 'night' : h >= 17 ? 'sunset' : 'morning';
+const roomFor = (p) => `../rooms/room_${p}.jpg`;
+const shades = {
+  morning: 'radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(40,20,0,.22))',
+  sunset: 'radial-gradient(ellipse at 20% 30%, rgba(255,150,60,.12), transparent 50%), radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(60,10,30,.4))',
+  night: 'radial-gradient(ellipse at 50% 40%, rgba(255,190,120,.08), transparent 45%), radial-gradient(ellipse at 50% 45%, transparent 35%, rgba(5,5,30,.55))',
+};
+// ---- Room sounds: cicadas by day, crickets at night ----
+const ambience = new Ambience();
+let ambOn = store.get('ambience', '1') === '1';
+const wakeSound = () => { if (ambOn) ambience.start(); };
+addEventListener('pointerdown', wakeSound);
+addEventListener('keydown', wakeSound);
+
+let phase = params.get('phase') || phaseFor(new Date().getHours());
+let flip = false;
+function setPhase(p) {
+  phase = p;
+  const [show, hide] = flip ? [$('room2'), $('room')] : [$('room'), $('room2')];
+  show.style.backgroundImage = `url(${roomFor(p)})`;
+  show.classList.remove('b'); hide.classList.add('b');
+  flip = !flip;
+  $('shade').style.background = shades[p];
+  rika?.setPhase(p);
+  ambience.setPhase(p);
+  // Late at night she gets drowsy: yawns, heavier eyelids, slower breathing.
+  const h = new Date().getHours();
+  if (rika) rika.drowsy = p === 'night' && (h >= 23 || h < 5);
+}
+
+// ---- Floating dust in daylight, fireflies at night ----
+const mc = $('motes'), mx = mc.getContext('2d');
+const motes = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random(), s: Math.random() }));
+(function drawMotes(ts) {
+  const w = mc.width = mc.clientWidth * devicePixelRatio, h = mc.height = mc.clientHeight * devicePixelRatio;
+  mx.clearRect(0, 0, w, h);
+  const night = phase === 'night';
+  for (const m of motes) {
+    m.y -= (night ? 0.00015 : 0.00008) * (0.5 + m.s);
+    m.x += Math.sin(ts / 3000 + m.r * 10) * 0.0002;
+    if (m.y < -0.02) { m.y = 1.02; m.x = Math.random(); }
+    const a = night ? Math.max(0, Math.sin(ts / 700 + m.r * 20)) * 0.9 : 0.25 + 0.25 * Math.sin(ts / 1500 + m.r * 9);
+    mx.fillStyle = night ? `rgba(210,255,140,${a})` : phase === 'sunset' ? `rgba(255,210,150,${a})` : `rgba(255,250,230,${a})`;
+    mx.beginPath(); mx.arc(m.x * w, m.y * h, (night ? 2.2 : 1.4) * devicePixelRatio * (0.6 + m.r), 0, 7); mx.fill();
+  }
+  requestAnimationFrame(drawMotes);
+})(0);
+
+// ---- Rika ----
+let rika;
+const modelUrl = params.get('model') || 'models/rika.vrm';
+setPhase(phase);
+// Her own drawn art, brought to life (default), or a 3D VRM model with ?rig=3d.
+const use3D = params.get('rig') === '3d' || params.has('model');
+rika = use3D ? await Rika3D.create($('rika'), { model: modelUrl }) : await Rika2D.create($('rika'));
+window.rika = rika;
+setPhase(phase);
+$('loading').remove();
+
+// ---- UI sounds and haptics (tiny synthesized blips, no files) ----
+let ac;
+function blip(f1, f2, dur = 0.09, vol = 0.05) {
+  try {
+    ac ??= new AudioContext();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(f1, ac.currentTime); o.frequency.exponentialRampToValueAtTime(f2, ac.currentTime + dur);
+    g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + dur);
+  } catch {}
+}
+const buzz = (ms) => navigator.vibrate?.(ms);
+
+// ---- Voice: browser speech for now; a cloud voice replaces this later ----
+let voiceOn = store.get('voice', '0') === '1';
+const voiceIcon = () => $('voiceBtn').textContent = voiceOn ? '🔊' : '🔈';
+voiceIcon();
+$('voiceBtn').onclick = () => { voiceOn = !voiceOn; store.set('voice', voiceOn ? '1' : '0'); voiceIcon(); };
+function pickVoice() {
+  const vs = speechSynthesis.getVoices();
+  return vs.find((v) => /female|zira|samantha|google uk english female|aria|jenny/i.test(v.name) && /^en/i.test(v.lang)) || vs.find((v) => /^en/i.test(v.lang));
+}
+// Rika's cloud voice from the backend's /tts, when it's set up.
+async function fetchVoice(text) {
+  const url = store.get('url', '').trim();
+  if (!voiceOn || !url) return null;
+  try {
+    const res = await fetch(url.replace(/\/$/, '') + '/tts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-app-token': store.get('token', '') },
+      body: JSON.stringify({ text }),
+    });
+    return res.ok ? URL.createObjectURL(await res.blob()) : null;
+  } catch { return null; }
+}
+
+function say(text, audioUrl) {
+  if (audioUrl) {
+    // Real voice: her mouth follows the audio's loudness.
+    const audio = new Audio(audioUrl);
+    const lip = rika.speak(text, { audio });
+    audio.play().catch(() => {});
+    return lip;
+  }
+  const lip = rika.speak(text);
+  if (voiceOn && !embed && 'speechSynthesis' in window) {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/~/g, ''));
+    u.voice = pickVoice(); u.pitch = 1.7; u.rate = 1.05;
+    speechSynthesis.speak(u);
+  }
+  return lip;
+}
+
+// ---- Chat ----
+const history = [];
+function bubble(text, me) {
+  const d = document.createElement('div');
+  d.className = 'msg' + (me ? ' me' : '');
+  d.textContent = text;
+  $('log').append(d); $('log').scrollTop = 1e9;
+  return d;
+}
+function typing() {
+  const d = bubble('', false); d.innerHTML = '<span class="typing"><span></span><span></span><span></span></span>';
+  return d;
+}
+async function rikaSays(text, face = 'calm', activity, audioUrl) {
+  rika.setFace(face);
+  if (activity) $('activity').textContent = activity;
+  if (!embed) bubble(text, false);
+  if (!audioUrl) blip(880, 1320, 0.08, 0.03);
+  await say(text, audioUrl);
+}
+
+function demoReply(m) {
+  m = m.toLowerCase();
+  if (/\b(hi|hello|hey|home)\b/.test(m)) return { reply: 'Welcome back! Nipah~!', face: 'happy', activity: 'waving at you' };
+  if (/sad|tired|bad day|lonely/.test(m)) return { reply: 'Mii... come here. Rika will pat your head, so it\'s okay now.', face: 'sad', activity: 'sitting close to you' };
+  if (/cute|love|pretty/.test(m)) return { reply: 'Eh?! S-saying that so suddenly... mii~', face: 'shy', activity: 'hiding her smile' };
+  if (/\?/.test(m)) return { reply: 'Hmm... I don\'t know that one yet. Will you teach me?', face: 'curious', activity: 'tilting her head' };
+  if (/sleep|night|bed/.test(m)) return { reply: 'Fuwaa... Rika is a little sleepy too, desu.', face: 'sleepy', activity: 'rubbing her eyes' };
+  return { reply: 'Mii~ I see! I\'ll remember that.', face: 'calm', activity: 'listening to you' };
+}
+
+async function ask(message) {
+  const url = store.get('url', '').trim();
+  if (!url) { await new Promise((r) => setTimeout(r, 700 + Math.random() * 600)); return demoReply(message); }
+  const now = new Date();
+  const res = await fetch(url.replace(/\/$/, '') + '/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-app-token': store.get('token', '') },
+    body: JSON.stringify({ memory: {}, history, message, localTime: `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}` }),
+  });
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
+}
+
+$('text').addEventListener('input', () => { rika.pointer = { x: 0, y: -0.35 }; rika.pointerT = rika.t; }); // she glances at your typing
+$('bar').onsubmit = async (e) => {
+  e.preventDefault();
+  const msg = $('text').value.trim();
+  if (!msg) return;
+  $('text').value = '';
+  bubble(msg, true); blip(520, 700, 0.06, 0.03); buzz(8);
+  rika.gesture('nod');
+  $('activity').textContent = 'thinking…';
+  const dots = typing();
+  try {
+    const r = await ask(msg);
+    const voice = await fetchVoice(r.reply);
+    dots.remove();
+    history.push({ role: 'user', content: msg }, { role: 'assistant', content: r.reply });
+    if (r.gesture && r.gesture !== 'none') rika.gesture(r.gesture);
+    await rikaSays(r.reply, r.face, r.activity, voice);
+  } catch {
+    dots.remove();
+    await rikaSays('Mii... I couldn\'t hear you. Can you say it again?', 'curious', 'listening hard');
+  }
+};
+
+// ---- Touch: head pats and pokes ----
+let pats = 0, patT = 0;
+rika.onTouch = (part) => {
+  toApp({ type: 'touch', part });
+  buzz(part === 'head' ? 15 : 25);
+  if (part === 'head') {
+    pats = performance.now() - patT < 1500 ? pats + 1 : 1; patT = performance.now();
+    rika.setFace(pats > 2 ? 'shy' : 'happy');
+    blip(1200, 1600, 0.1, 0.03);
+    if (pats === 3 && !embed) rikaSays('Nipah~ more pats, please!', 'shy', 'enjoying head pats');
+  } else {
+    rika.setFace('surprised');
+    blip(700, 400, 0.12, 0.04);
+  }
+};
+
+// ---- Panel ----
+const ambIcon = () => $('ambBtn').style.opacity = ambOn ? 1 : 0.45;
+ambIcon();
+$('ambBtn').onclick = () => { ambOn = !ambOn; store.set('ambience', ambOn ? '1' : '0'); ambOn ? ambience.start() : ambience.stop(); ambIcon(); };
+$('menuBtn').onclick = () => $('panel').classList.toggle('open');
+let framing = 'close';
+$('frameBtn').onclick = () => { framing = framing === 'close' ? 'full' : 'close'; rika.setFraming(framing); $('frameBtn').textContent = framing === 'close' ? 'Full' : 'Close'; };
+const btns = (id, list, fn) => list.forEach((n) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => fn(n); $(id).append(b); });
+btns('faces', ['calm', 'happy', 'curious', 'surprised', 'sad', 'pouty', 'shy', 'sleepy'], (f) => rika.setFace(f));
+btns('gestures', ['nod', 'tilt', 'shake', 'bounce', 'flinch', 'wave'], (g) => rika.gesture(g));
+btns('phases', ['morning', 'sunset', 'night'], setPhase);
+$('url').value = store.get('url', ''); $('token').value = store.get('token', '');
+$('url').onchange = () => store.set('url', $('url').value);
+$('token').onchange = () => store.set('token', $('token').value);
+$('vrmFile').onchange = async () => {
+  const f = $('vrmFile').files[0];
+  if (!f) return;
+  $('activity').textContent = 'changing clothes…';
+  try { await rika.setModel(URL.createObjectURL(f)); rikaSays('Nipah~! How do I look?', 'happy', 'showing off'); }
+  catch { rikaSays('Mii... that file didn\'t work. Is it a .vrm?', 'sad', 'confused'); }
+};
+
+// The app drives her through this small API (Flutter calls it with runJavaScript).
+window.nipa = {
+  // audio: base64 MP3 of her line from the backend's /tts, or null for silent lip sync.
+  say: (text, face = 'calm', gesture = 'none', audio = null) => {
+    if (gesture !== 'none') rika.gesture(gesture);
+    return rikaSays(text, face, null, audio ? 'data:audio/mpeg;base64,' + audio : null);
+  },
+  face: (f) => rika.setFace(f),
+  gesture: (g) => rika.gesture(g),
+  phase: (p) => setPhase(p),
+  framing: (f) => rika.setFraming(f),
+  thinking: (on) => { if (on) { rika.gesture('tilt'); rika.pointer = { x: 0.3, y: 0.35 }; rika.pointerT = rika.t; } },
+  typing: () => { rika.pointer = { x: 0, y: -0.35 }; rika.pointerT = rika.t; },
+  sound: (on) => { ambOn = on; on ? ambience.start() : ambience.stop(); },
+  model: async (url) => { try { await rika.setModel(url); toApp({ type: 'model', ok: true }); } catch (e) { toApp({ type: 'model', ok: false, error: String(e) }); } },
+};
+toApp({ type: 'ready' });
+
+// Greeting (the app greets on its own, with memory)
+if (!embed) setTimeout(() => { rika.gesture('wave'); rikaSays('Mii~? Oh! You came to see me! Nipah~!', 'happy', 'waving at you'); }, 600);
+</script>
+</body>
+</html>
