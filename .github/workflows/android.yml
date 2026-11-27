@@ -1,0 +1,52 @@
+# Builds the Android app so Rika can be installed on a phone without a local
+# Flutter setup. Every push to the prototype branch (or a manual run) builds a
+# release APK, attaches it to the run, and refreshes the "rika-latest" release
+# so the newest APK is always one tap away from the phone.
+name: Android APK
+
+on:
+  push:
+    branches: [phase0-prototype, main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test
+      # Backend address and token are optional repository secrets; without them
+      # the app runs in demo mode with canned replies.
+      - run: >
+          flutter build apk --release
+          --dart-define=NIPA_URL=${{ secrets.NIPA_URL }}
+          --dart-define=NIPA_TOKEN=${{ secrets.NIPA_TOKEN }}
+      - run: cp build/app/outputs/flutter-apk/app-release.apk ../nipa-rika.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nipa-rika-apk
+          path: nipa-rika.apk
+      - name: Publish as the "rika-latest" release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete rika-latest --yes --cleanup-tag || true
+          gh release create rika-latest nipa-rika.apk --prerelease \
+            --title "Rika (latest build)" \
+            --notes "Built from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}. Open this page on the phone and tap nipa-rika.apk to install."

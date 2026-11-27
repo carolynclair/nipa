@@ -1,4 +1,5 @@
 # Models
 
-- `standin.vrm`: pixiv's `VRM1_Constraint_Twist_Sample` (© 2022 pixiv Inc., VRM Public License 1.0, which allows modification and redistribution), recoloured by `tools/recolor_standin.py` so it reads more like Rika until her own model exists.
-- `rika.vrm` (not here yet): Rika made in VRoid Studio, exported as VRM 1.0. When this file exists the app uses it automatically.
+Rika is normally her own drawn art, brought to life by `../rika2d.js`.
+
+If a 3D Rika ever exists (made in VRoid Studio, exported as VRM 1.0), save it here as `rika.vrm`: the app then uses the 3D viewer (`../rika3d.js`) automatically. `tools/recolor_standin.py` can rebuild the old recoloured stand-in from pixiv's sample model for testing.

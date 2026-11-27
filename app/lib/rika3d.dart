@@ -55,12 +55,13 @@ class AssetServer {
 }
 
 /// Rika's own VRoid model, if one has been added to assets/viewer/models.
-Future<String> modelPath() async {
+/// Without one she is her drawn 2D art, brought to life by the viewer's rig.
+Future<String?> modelPath() async {
   try {
     await rootBundle.load('assets/viewer/models/rika.vrm');
     return 'models/rika.vrm';
   } catch (_) {
-    return 'models/standin.vrm';
+    return null;
   }
 }
 
@@ -133,7 +134,7 @@ class _Rika3DViewState extends State<Rika3DView> {
       // Room sounds (cicadas, crickets) start without waiting for a tap.
       final platform = web.platform;
       if (platform is AndroidWebViewController) await platform.setMediaPlaybackRequiresUserGesture(false);
-      final url = 'http://127.0.0.1:${server.port}/viewer/index.html?embed=1&phase=${widget.phase.name}&model=$model';
+      final url = 'http://127.0.0.1:${server.port}/viewer/index.html?embed=1&phase=${widget.phase.name}${model == null ? '' : '&model=$model'}';
       await web.loadRequest(Uri.parse(url));
       widget.stage._attach(web);
       if (!mounted) return;

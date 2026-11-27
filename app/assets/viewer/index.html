@@ -76,6 +76,7 @@
 
 <script type="module">
 import { Rika3D } from './rika3d.js';
+import { Rika2D } from './rika2d.js';
 import { Ambience } from './ambience.js';
 
 const $ = (id) => document.getElementById(id);
@@ -138,9 +139,11 @@ const motes = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.rand
 
 // ---- Rika ----
 let rika;
-const modelUrl = params.get('model') || 'models/standin.vrm';
+const modelUrl = params.get('model') || 'models/rika.vrm';
 setPhase(phase);
-rika = await Rika3D.create($('rika'), { model: modelUrl });
+// Her own drawn art, brought to life (default), or a 3D VRM model with ?rig=3d.
+const use3D = params.get('rig') === '3d' || params.has('model');
+rika = use3D ? await Rika3D.create($('rika'), { model: modelUrl }) : await Rika2D.create($('rika'));
 window.rika = rika;
 setPhase(phase);
 $('loading').remove();

@@ -69,6 +69,7 @@ flutter:
     - assets/viewer/
     - assets/viewer/vendor/
     - assets/viewer/models/
+    - assets/viewer/rika2d/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
