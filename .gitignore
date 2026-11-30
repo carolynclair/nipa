@@ -2,3 +2,4 @@ art/candidates/
 node_modules/
 .wrangler/
 .dev.vars
+backend/local/rika.env

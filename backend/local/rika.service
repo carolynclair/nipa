@@ -1,0 +1,17 @@
+# Starts Rika's local server when you log in.
+# Install:  mkdir -p ~/.config/systemd/user && cp rika.service ~/.config/systemd/user/
+#           (edit WorkingDirectory below to where you cloned nipa)
+#           systemctl --user daemon-reload && systemctl --user enable --now rika
+# Logs:     journalctl --user -u rika -f
+[Unit]
+Description=Rika local server
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/nipa/backend
+ExecStart=/usr/bin/env npm run local
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

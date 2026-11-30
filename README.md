@@ -11,7 +11,7 @@ Personal, non-commercial project. Rika is inspired by a character from *Higurash
 | `app/` | Flutter app (Android). 3D Rika in her room, chat, and on-device memory. |
 | `app/assets/viewer/` | The 3D Rika viewer (three.js + three-vrm, bundled so it works offline). The app shows it in a WebView; it also runs in a browser: serve the repo root (`python -m http.server 8765`) and open http://127.0.0.1:8765/app/assets/viewer/ |
 | `tools/` | `recolor_standin.py`: recolours pixiv's sample VRM into the Rika-coloured stand-in. |
-| `backend/` | Cloudflare Worker that holds the Claude API key and talks to Claude. |
+| `backend/` | Rika's server: runs as a Cloudflare Worker with Claude, or on your own PC with a local model (`backend/local/`). |
 | `art/` | Source art. Rooms (768x1344) and Rika's frames: each differs from `rika_base.png` only in the eyes or mouth, so frames swap in place. `art/sprites/` has them cut out. Made locally with ComfyUI + NoobAI-XL v1.1 (inpainting for eyes and mouth). The app's copies live in `app/assets/`. |
 | `demo/` | A small browser demo of the look and feel (keyword script, no AI): `python -m http.server 8765`, then open http://127.0.0.1:8765/demo/ |
 
@@ -73,6 +73,10 @@ flutter run --dart-define=NIPA_URL=https://nipa-backend.YOUR-NAME.workers.dev --
 The key never goes on the phone; the app only knows the Worker address and its token.
 
 **Model:** both chat and memory extraction use `claude-opus-5-5` at low effort, set in `backend/wrangler.toml` (`CHAT_MODEL`, `REFLECT_MODEL`). Switching `REFLECT_MODEL` to `claude-haiku-5-5` makes the background memory step much cheaper. Refusal fallbacks are on (`fallbacks: "default"`), so a declined request is retried server-side on another model.
+
+### 3. Or: run Rika on your own PC
+
+To use a free local model on your desktop instead of Claude, with the phone connecting over Tailscale, follow [`backend/local/README.md`](backend/local/README.md).
 
 ## Tests
 
