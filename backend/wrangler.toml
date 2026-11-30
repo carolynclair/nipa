@@ -4,6 +4,8 @@ compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
+# "claude" here; the local PC server (backend/local/) uses "ollama".
+BRAIN = "claude"
 CHAT_MODEL = "claude-opus-5-5"
 REFLECT_MODEL = "claude-opus-5-5"
 
