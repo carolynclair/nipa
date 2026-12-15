@@ -88,6 +88,9 @@ export async function handle(request: Request, o: HandlerOptions): Promise<Respo
   if (request.method !== "POST") return json({ error: "not found" }, 404);
   if (!sameToken(request.headers.get("x-app-token"), o.appToken)) return json({ error: "unauthorized" }, 401);
 
+  // Lets the app's settings screen check the address and token together.
+  if (url.pathname === "/ping") return json({ ok: true, provider: o.brain.provider, model: o.brain.model });
+
   let body: unknown;
   try {
     body = await request.json();

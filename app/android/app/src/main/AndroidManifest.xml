@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Talk to Rika's server (release builds need this too, not just debug). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Scan the pairing QR code shown by the PC server. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="nipa"
         android:name="${applicationName}"

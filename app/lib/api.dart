@@ -1,14 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
 import 'memory.dart';
-
-/// Backend address and app token, passed at build time:
-///   flutter run --dart-define=NIPA_URL=https://nipa-backend.YOUR-NAME.workers.dev --dart-define=NIPA_TOKEN=...
-/// With no URL the app runs in demo mode with canned replies.
-const backendUrl = String.fromEnvironment('NIPA_URL');
-const backendToken = String.fromEnvironment('NIPA_TOKEN');
+import 'server_settings.dart';
 
 enum Face { calm, happy, curious, surprised }
 
@@ -28,22 +24,99 @@ class RikaReply {
   final String activity;
 }
 
+/// The server didn't answer (PC off, Ollama off, no network): Rika is asleep.
+class RikaAsleep implements Exception {
+  RikaAsleep([this.detail = '']);
+  final String detail;
+  @override
+  String toString() => 'Rika is asleep${detail.isEmpty ? '' : ': $detail'}';
+}
+
+/// The server answered but refused the token.
+class RikaUnauthorized implements Exception {
+  @override
+  String toString() => 'The server refused the app token';
+}
+
+class Health {
+  Health(this.awake, {this.detail = '', this.model = ''});
+  final bool awake;
+  final String detail;
+  final String model;
+}
+
 class RikaApi {
-  RikaApi({http.Client? client}) : _http = client ?? http.Client();
+  RikaApi({http.Client? client, ServerSettings? settings})
+      : _http = client ?? http.Client(),
+        settings = settings ?? ServerSettings();
   final http.Client _http;
 
-  bool get isDemo => backendUrl.isEmpty;
+  /// Changed by the settings screen; takes effect on the next request.
+  ServerSettings settings;
 
-  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
-    final res = await _http
-        .post(
-          Uri.parse('$backendUrl$path'),
-          headers: {'content-type': 'application/json', 'x-app-token': backendToken},
-          body: jsonEncode(body),
-        )
-        .timeout(const Duration(seconds: 90));
+  /// A home GPU is slower than the cloud, so give replies time.
+  static const chatTimeout = Duration(seconds: 60);
+  static const reflectTimeout = Duration(seconds: 120);
+  static const healthTimeout = Duration(seconds: 6);
+
+  bool get isDemo => settings.isEmpty;
+
+  Uri _uri(String path) => Uri.parse('${settings.url}$path');
+
+  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body, {Duration timeout = chatTimeout}) async {
+    final http.Response res;
+    try {
+      res = await _http
+          .post(
+            _uri(path),
+            headers: {'content-type': 'application/json', 'x-app-token': settings.token},
+            body: jsonEncode(body),
+          )
+          .timeout(timeout);
+    } on TimeoutException {
+      throw RikaAsleep('no answer in ${timeout.inSeconds}s');
+    } catch (e) {
+      throw RikaAsleep('$e');
+    }
+    if (res.statusCode == 401) throw RikaUnauthorized();
+    if (res.statusCode == 503) throw RikaAsleep('the model is off');
     if (res.statusCode != 200) throw Exception('backend ${res.statusCode}');
     return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  /// Is Rika awake? Never throws. The cloud Worker counts as always awake.
+  Future<Health> health() async {
+    if (isDemo) return Health(true);
+    try {
+      final res = await _http.get(_uri('/health')).timeout(healthTimeout);
+      if (res.statusCode != 200) return Health(false, detail: 'server answered ${res.statusCode}');
+      final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      final ready = j['ready'] != false; // older servers don't send it
+      return Health(ready, detail: '${j['detail'] ?? ''}', model: '${j['model'] ?? ''}');
+    } catch (_) {
+      return Health(false, detail: "can't reach the server");
+    }
+  }
+
+  /// Checks the address and token together, for the settings screen.
+  /// Returns null when everything works, or a short reason when it doesn't.
+  Future<String?> testConnection() async {
+    if (isDemo) return 'No server address yet.';
+    final h = await health();
+    if (h.detail == "can't reach the server" || h.detail.startsWith('server answered')) {
+      return "Can't reach the server. Is the PC on, and Tailscale connected on both devices?";
+    }
+    try {
+      await _post('/ping', {}, timeout: healthTimeout);
+    } on RikaUnauthorized {
+      return 'The server is there, but the token is wrong.';
+    } on RikaAsleep {
+      return "Can't reach the server. Is the PC on, and Tailscale connected on both devices?";
+    } catch (_) {
+      // An older server without /ping: the health check above is enough.
+    }
+    if (!h.awake) return 'Connected, but Rika is asleep: ${h.detail}';
+    return null;
   }
 
   Future<RikaReply> chat(Memory memory, List<Turn> history, String message) async {
@@ -63,7 +136,7 @@ class RikaApi {
     final j = await _post('/reflect', {
       'memory': memory.toPromptJson(),
       'transcript': [for (final t in transcript) t.toJson()],
-    });
+    }, timeout: reflectTimeout);
     return Reflection.fromJson(j);
   }
 

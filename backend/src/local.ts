@@ -78,7 +78,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(`Brain: ${brain.provider} (${brain.model})`);
     console.log(`Config: ${configPath}${created ? " (just created, with a new app token)" : ""}`);
     // Only shown once, so it doesn't sit in logs. It's always in the config file.
-    if (created) console.log(`App token (paste into the app): ${config.appToken}`);
+    if (created) console.log(`App token: ${config.appToken}`);
+    console.log("To connect the phone app, run: npm run pair");
     console.log(`Try her in a browser: ${url}/`);
     const h = await brain.health();
     console.log(h.ready ? "Rika is awake. Nipah~!" : `Not ready yet: ${h.detail}`);

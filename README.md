@@ -68,12 +68,9 @@ The first run creates `backend/nipa.config.json` with a new random app token and
 journalctl --user -u nipa-rika -f      # watch her logs
 ```
 
-**d. Reach it from the phone.** Install [Tailscale](https://tailscale.com) on the PC and the phone, sign in to the same account on both, then on the PC run `tailscale serve --bg 8787`. That gives the server a private HTTPS address like `https://your-pc.your-tailnet.ts.net`, reachable only by your own devices. Don't open a port on your router. Then point the app at it:
+**d. Reach it from the phone.** Install [Tailscale](https://tailscale.com) on the PC and the phone, sign in to the same account on both, then on the PC run `tailscale serve --bg 8787`. That gives the server a private HTTPS address like `https://your-pc.your-tailnet.ts.net`, reachable only by your own devices. Don't open a port on your router. **e. Connect the app.** On the PC, run `npm run pair` in `backend/`. It shows a QR code with the server address and token. In the app, tap the gear icon, then **Scan QR code**. The app tests the connection and saves it on the phone. You can also type the address and token by hand on the same screen. (The old `--dart-define=NIPA_URL=... --dart-define=NIPA_TOKEN=...` build flags still work as a starting value.)
 
-```
-cd app
-flutter run --dart-define=NIPA_URL=https://your-pc.your-tailnet.ts.net --dart-define=NIPA_TOKEN=the-token-from-nipa.config.json
-```
+**When the PC is off**, Rika sleeps: eyes closed, little Zzz, and the chat box waits. The app checks every 30 seconds (and whenever you reopen it), and she wakes up and greets you when the PC is back. A message you were sending when the PC went off stays in the box. Replies can take up to 60 seconds, since a home GPU is slower than the cloud.
 
 **Settings** (`backend/nipa.config.json`, restart the server after editing):
 
@@ -81,7 +78,8 @@ flutter run --dart-define=NIPA_URL=https://your-pc.your-tailnet.ts.net --dart-de
 | --- | --- | --- |
 | `provider` | `"ollama"` | `"ollama"` for the local model, `"claude"` to use Claude instead (fill in `claude.apiKey`). |
 | `host`, `port` | `127.0.0.1`, `8787` | Where the server listens. Keep `127.0.0.1`; Tailscale passes requests in. |
-| `appToken` | random | The password the app sends. Change it to lock out an old phone. |
+| `appToken` | random | The password the app sends. Change it to lock out an old phone, then pair again. |
+| `publicUrl` | empty | The address in the pairing QR code. Empty means the PC's Tailscale name, found automatically. |
 | `maxHistory` | `12` | Past chat turns sent with each message. |
 | `ollama.model` | `gemma3:12b` | The model for chat. `ollama.reflectModel` can name a different one for memories (empty means the same). |
 | `ollama.numCtx` | `8192` | Context size in tokens. Ollama's own default is too short for Rika's memory. |
@@ -143,5 +141,4 @@ cd backend && npm test          # prompt building, reply parsing, reflection, lo
 1. Sharp room art at full resolution (morning, sunset, night) and art for each room item, placed in slots.
 2. More expressions and pixel-aligned blink/talk frames for every expression (inpainting in ComfyUI).
 3. "While you were away" studies: on app open, Rika studies a topic you care about and leaves a diary entry and a question.
-4. App side of the local setup: a server address setting (or QR code), a "Rika is asleep" state using `/health`, and a longer reply timeout.
-5. Finding files on the phone (Phase 3) and the PC bridge (Phase 4). See the plan doc.
+4. Finding files on the phone (Phase 3) and the PC bridge (Phase 4). See the plan doc.

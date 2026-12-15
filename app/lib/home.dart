@@ -7,11 +7,15 @@ import 'memory.dart';
 import 'rika.dart';
 import 'room.dart';
 import 'room_items.dart';
+import 'settings.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.api, required this.store});
   final RikaApi api;
   final MemoryStore store;
+
+  /// How often to check whether the PC is back while she sleeps.
+  static const wakeCheckEvery = Duration(seconds: 30);
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -31,6 +35,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Timer? _faceTimer;
   final _input = TextEditingController();
   final Set<String> _fresh = {}; // room items that just appeared
+  bool _asleep = false; // her server (the PC) isn't answering
+  bool _greeted = false;
+  Timer? _wakeTimer;
 
   @override
   void initState() {
@@ -43,8 +50,56 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     widget.store.load().then((m) {
       if (!mounted) return;
       setState(() => _memory = m);
-      _greet(m);
+      _checkAwake();
     });
+  }
+
+  /// Asks the server whether Rika is awake, and greets or sleeps accordingly.
+  Future<void> _checkAwake() async {
+    final h = await widget.api.health();
+    if (!mounted) return;
+    if (h.awake) {
+      _wakeUp();
+    } else {
+      _fallAsleep();
+    }
+  }
+
+  void _fallAsleep() {
+    _wakeTimer?.cancel();
+    _wakeTimer = Timer.periodic(HomeScreen.wakeCheckEvery, (_) => _checkAwake());
+    if (_asleep) return;
+    setState(() {
+      _asleep = true;
+      _face = Face.calm;
+      _activity = 'asleep';
+    });
+    _say('Zzz... mii... (Rika is asleep. She wakes up when your PC is on.)', Face.calm, 'asleep', record: false);
+  }
+
+  void _wakeUp() {
+    _wakeTimer?.cancel();
+    _wakeTimer = null;
+    final wasAsleep = _asleep;
+    if (wasAsleep) setState(() => _asleep = false);
+    final m = _memory;
+    if (m == null) return;
+    if (!_greeted) {
+      _greeted = true;
+      _greet(m);
+    } else if (wasAsleep) {
+      _say('Fwaa... I dozed off! I\'m awake now. Nipah~!', Face.happy, 'rubbing her eyes', record: false);
+    }
+  }
+
+  Future<void> _openSettings() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => SettingsScreen(api: widget.api)),
+    );
+    if (changed == true && mounted) {
+      setState(() {});
+      _checkAwake();
+    }
   }
 
   void _greet(Memory m) {
@@ -69,6 +124,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Leaving the app is a natural end of a conversation: remember it.
     if (state == AppLifecycleState.paused) _reflect();
+    // Coming back to the app: if she was asleep, see if the PC is on now.
+    if (state == AppLifecycleState.resumed && _asleep) _checkAwake();
   }
 
   void _say(String text, Face face, String activity, {bool record = true}) {
@@ -97,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _send() async {
     final text = _input.text.trim();
     final memory = _memory;
-    if (text.isEmpty || memory == null || _waiting) return;
+    if (text.isEmpty || memory == null || _waiting || _asleep) return;
     _input.clear();
     setState(() {
       _bubbles.add(_Bubble(true, text));
@@ -110,6 +167,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final r = await widget.api.chat(memory, past, text);
       if (!mounted) return;
       _say(r.text, r.face, r.activity);
+    } on RikaAsleep {
+      if (!mounted) return;
+      _history.removeLast();
+      _input.text = text; // keep it so it can be sent when she wakes
+      setState(() => _waiting = false);
+      _fallAsleep();
+      return;
+    } on RikaUnauthorized {
+      if (!mounted) return;
+      _history.removeLast();
+      _say('Mii? The door won\'t open... (The app token is wrong. Check it in settings.)', Face.surprised, 'knocking', record: false);
     } catch (_) {
       if (!mounted) return;
       _history.removeLast();
@@ -154,6 +222,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _tapRika() {
     if (_waiting) return;
+    if (_asleep) {
+      _say('Mmm... five more minutes... (Rika is asleep until your PC is on.)', Face.calm, 'asleep', record: false);
+      return;
+    }
     _say('Nipah~! ♡', Face.happy, 'hopping', record: false);
   }
 
@@ -173,6 +245,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _reflect();
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
+    _wakeTimer?.cancel();
     _talkTimer?.cancel();
     _faceTimer?.cancel();
     _input.dispose();
@@ -193,7 +266,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             alignment: const Alignment(0, 0.62),
             child: FractionallySizedBox(
               widthFactor: 0.8,
-              child: RikaView(face: _face, talking: _talking, tint: tintFor(_phase), onTap: _tapRika),
+              child: RikaView(face: _face, talking: _talking, sleeping: _asleep, tint: tintFor(_phase), onTap: _tapRika),
             ),
           ),
           SafeArea(
@@ -201,11 +274,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               child: Column(
                 children: [
-                  _TopBar(activity: _activity, days: _memory?.daysTogether() ?? 1, demo: widget.api.isDemo, onMemories: _showMemories),
+                  _TopBar(
+                    activity: _activity,
+                    days: _memory?.daysTogether() ?? 1,
+                    demo: widget.api.isDemo,
+                    asleep: _asleep,
+                    onMemories: _showMemories,
+                    onSettings: _openSettings,
+                  ),
                   const SizedBox(height: 8),
                   for (final b in visible) _BubbleView(b, key: ObjectKey(b)),
                   const Spacer(),
-                  _InputBar(controller: _input, waiting: _waiting, onSend: _send),
+                  _InputBar(controller: _input, waiting: _waiting, asleep: _asleep, onSend: _send),
                 ],
               ),
             ),
@@ -223,32 +303,46 @@ class _Bubble {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.activity, required this.days, required this.demo, required this.onMemories});
+  const _TopBar({
+    required this.activity,
+    required this.days,
+    required this.demo,
+    required this.asleep,
+    required this.onMemories,
+    required this.onSettings,
+  });
   final String activity;
   final int days;
   final bool demo;
+  final bool asleep;
   final VoidCallback onMemories;
+  final VoidCallback onSettings;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      padding: const EdgeInsets.fromLTRB(14, 6, 0, 6),
       decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(20)),
       child: Row(
         children: [
-          Container(width: 9, height: 9, decoration: const BoxDecoration(color: Color(0xFF5FD39A), shape: BoxShape.circle)),
+          Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(color: asleep ? const Color(0xFFB4ACC4) : const Color(0xFF5FD39A), shape: BoxShape.circle),
+          ),
           const SizedBox(width: 8),
           const Text('Rika ♡', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              demo ? 'demo mode · $activity' : activity,
+              demo ? 'demo mode · $activity' : (asleep ? 'asleep · PC is off' : activity),
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Color(0xFF6B5F86), fontSize: 13),
             ),
           ),
           Text('Day $days', style: const TextStyle(color: Color(0xFF6B5F86), fontSize: 13)),
           IconButton(onPressed: onMemories, icon: const Icon(Icons.favorite_border), tooltip: 'Our memories'),
+          IconButton(onPressed: onSettings, icon: const Icon(Icons.settings_outlined), tooltip: 'Connect to Rika\'s server'),
         ],
       ),
     );
@@ -279,9 +373,10 @@ class _BubbleView extends StatelessWidget {
 }
 
 class _InputBar extends StatelessWidget {
-  const _InputBar({required this.controller, required this.waiting, required this.onSend});
+  const _InputBar({required this.controller, required this.waiting, required this.asleep, required this.onSend});
   final TextEditingController controller;
   final bool waiting;
+  final bool asleep;
   final VoidCallback onSend;
 
   @override
@@ -296,11 +391,11 @@ class _InputBar extends StatelessWidget {
               controller: controller,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onSend(),
-              decoration: const InputDecoration(border: InputBorder.none, hintText: 'Talk to Rika...'),
+              decoration: InputDecoration(border: InputBorder.none, hintText: asleep ? 'Rika is asleep...' : 'Talk to Rika...'),
             ),
           ),
           IconButton(
-            onPressed: waiting ? null : onSend,
+            onPressed: waiting || asleep ? null : onSend,
             icon: waiting
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.send_rounded, color: Color(0xFF7B5FD6)),

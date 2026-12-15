@@ -82,6 +82,11 @@ test("reflect forces the memory JSON shape and parses it", async () => {
   assert.doesNotMatch(sent.messages[0].content, /Examples of how you reply/);
 });
 
+test("ping checks the token for the app's settings screen", async () => {
+  assert.equal((await post("/ping", {})).status, 200);
+  assert.equal((await post("/ping", {}, "wrong")).status, 401);
+});
+
 test("requests without the right token are refused", async () => {
   assert.equal((await post("/chat", { message: "hi" }, "wrong")).status, 401);
   assert.equal((await post("/chat", { message: "hi" }, "")).status, 401);
@@ -137,4 +142,11 @@ test("a partial config is filled in, and bad values are rejected", () => {
   assert.equal(c.ollama.numCtx, 8192);
   assert.throws(() => mergeConfig({ provider: "gpt" }), /provider/);
   assert.throws(() => mergeConfig({ appToken: "short" }), /appToken/);
+});
+
+test("the pairing QR link carries the address and token, and the Tailscale name is found", async () => {
+  const { pairingLink, tailscaleUrl } = await import("../src/pair.ts");
+  assert.equal(pairingLink("https://pc.tail.ts.net/", "a b"), "nipa://pair?url=https%3A%2F%2Fpc.tail.ts.net&token=a%20b");
+  assert.equal(tailscaleUrl(() => JSON.stringify({ Self: { DNSName: "my-pc.tail1234.ts.net." } })), "https://my-pc.tail1234.ts.net");
+  assert.equal(tailscaleUrl(() => { throw new Error("no tailscale"); }), null);
 });

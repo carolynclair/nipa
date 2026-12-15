@@ -15,7 +15,8 @@ const _sprites = {
 };
 
 /// Which sprite shows for a face, given blink and mouth state.
-String spriteFor(Face face, {required bool blinking, required bool mouthOpen}) {
+String spriteFor(Face face, {required bool blinking, required bool mouthOpen, bool sleeping = false}) {
+  if (sleeping) return 'blink'; // eyes closed
   if (face == Face.calm) {
     if (mouthOpen) return 'talk';
     if (blinking) return 'blink';
@@ -28,10 +29,12 @@ String spriteFor(Face face, {required bool blinking, required bool mouthOpen}) {
 
 /// Rika: breathes, blinks on her own, moves her mouth while talking, hops when tapped.
 class RikaView extends StatefulWidget {
-  const RikaView({super.key, required this.face, required this.talking, this.tint, this.onTap});
+  const RikaView({super.key, required this.face, required this.talking, this.sleeping = false, this.tint, this.onTap});
 
   final Face face;
   final bool talking;
+  /// Her server (the PC) is off: eyes closed, slow breathing, little Zzz.
+  final bool sleeping;
   final Color? tint; // lighting from the room (sunset, night)
   final VoidCallback? onTap;
 
@@ -68,6 +71,10 @@ class _RikaViewState extends State<RikaView> with TickerProviderStateMixin {
   void didUpdateWidget(RikaView old) {
     super.didUpdateWidget(old);
     if (old.talking != widget.talking) _syncMouth();
+    if (old.sleeping != widget.sleeping) {
+      _breath.duration = Duration(milliseconds: widget.sleeping ? 5600 : 3600);
+      _breath.repeat(reverse: true);
+    }
   }
 
   void _scheduleBlink() {
@@ -99,7 +106,7 @@ class _RikaViewState extends State<RikaView> with TickerProviderStateMixin {
   }
 
   void _tap() {
-    _hop.forward(from: 0);
+    if (!widget.sleeping) _hop.forward(from: 0);
     widget.onTap?.call();
   }
 
@@ -114,7 +121,7 @@ class _RikaViewState extends State<RikaView> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final current = spriteFor(widget.face, blinking: _blinking, mouthOpen: _mouthOpen);
+    final current = spriteFor(widget.face, blinking: _blinking, mouthOpen: _mouthOpen, sleeping: widget.sleeping);
     Widget sprites = Stack(
       children: [
         // All sprites stay laid out so swapping is instant (no decode flicker).
@@ -146,8 +153,43 @@ class _RikaViewState extends State<RikaView> with TickerProviderStateMixin {
             ),
           );
         },
-        child: sprites,
+        child: widget.sleeping
+            ? Stack(children: [sprites, Positioned(top: 0, right: 0, child: _Zzz(breath: _breath))])
+            : sprites,
       ),
+    );
+  }
+}
+
+/// Little floating "z z Z" while she sleeps.
+class _Zzz extends StatelessWidget {
+  const _Zzz({required this.breath});
+  final Animation<double> breath;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: breath,
+      builder: (context, _) {
+        final t = breath.value;
+        return Padding(
+          padding: const EdgeInsets.only(top: 40, right: 36),
+          child: Column(
+            key: const Key('rika-zzz'),
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final (i, size) in [(2, 30.0), (1, 22.0), (0, 16.0)])
+                Opacity(
+                  opacity: (0.35 + 0.65 * ((t + i * 0.33) % 1)).clamp(0, 1),
+                  child: Padding(
+                    padding: EdgeInsets.only(right: i * 14.0),
+                    child: Text('z', style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, color: const Color(0xFF6B5FA6))),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

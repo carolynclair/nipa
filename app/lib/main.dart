@@ -4,16 +4,19 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'home.dart';
 import 'memory.dart';
+import 'server_settings.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final settings = await ServerSettings.load();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  runApp(const NipaApp());
+  runApp(NipaApp(settings: settings));
 }
 
 class NipaApp extends StatelessWidget {
-  const NipaApp({super.key});
+  const NipaApp({super.key, required this.settings});
+  final ServerSettings settings;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +24,7 @@ class NipaApp extends StatelessWidget {
       title: 'Nipa',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: const Color(0xFF7B5FD6), useMaterial3: true),
-      home: HomeScreen(api: RikaApi(), store: MemoryStore()),
+      home: HomeScreen(api: RikaApi(settings: settings), store: MemoryStore()),
     );
   }
 }

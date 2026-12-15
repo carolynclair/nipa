@@ -10,6 +10,8 @@ export interface LocalConfig {
   host: string;
   port: number;
   appToken: string;
+  /** The address the phone uses, for the pairing QR code. Empty: use the PC's Tailscale name. */
+  publicUrl: string;
   maxHistory: number;
   ollama: OllamaOptions;
   claude: { apiKey: string; chatModel: string; reflectModel: string };
@@ -21,6 +23,7 @@ export function defaultConfig(): LocalConfig {
     host: "127.0.0.1",
     port: 8787,
     appToken: randomBytes(24).toString("hex"),
+    publicUrl: "",
     maxHistory: 12,
     ollama: {
       url: "http://127.0.0.1:11434",
