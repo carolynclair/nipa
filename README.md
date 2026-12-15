@@ -115,6 +115,66 @@ The key never goes on the phone; the app only knows the Worker address and its t
 
 **Model:** in the Worker, both chat and memory extraction use `claude-opus-5-5` at low effort, set in `backend/wrangler.toml` (`CHAT_MODEL`, `REFLECT_MODEL`). Switching `REFLECT_MODEL` to `claude-haiku-5-5` makes the background memory step much cheaper. Refusal fallbacks are on (`fallbacks: "default"`), so a declined request is retried server-side on another model.
 
+## Working on Rika's animation
+
+This section is for whoever works on how Rika looks and moves. You don't need the PC server or Ollama for it: with no server set up, the app runs in demo mode with canned replies, which is enough to see every expression.
+
+### Run the app
+
+1. Install the [Flutter SDK](https://docs.flutter.dev/get-started/install) and Android Studio (for the Android SDK and an emulator).
+2. Run it:
+   ```
+   cd app
+   flutter pub get
+   flutter run            # an Android emulator, or a phone with USB debugging on
+   ```
+3. Press `r` in the terminal for hot reload after changing code. New or replaced image files need a full restart (`R`).
+4. Try the faces in demo mode: say "hi" (happy), anything with "pdf" (curious), any question (curious), anything else (calm). Tap Rika to make her hop. If the app is connected to a server, the gear icon has "Use demo mode instead".
+
+`flutter test` checks the pose rules too (`app/test/memory_test.dart`), so run it after changing them.
+
+### The art
+
+| Folder | Files | Size |
+| --- | --- | --- |
+| `app/assets/rika/` | 6 poses: `rika_base.png`, `rika_base_blink.png`, `rika_talk_a.png`, `rika_exp_happy.png`, `rika_exp_curious.png`, `rika_exp_surprised.png` | 672x900, transparent PNG |
+| `app/assets/rooms/` | `room_morning.jpg`, `room_sunset.jpg`, `room_night.jpg` | 768x1344 |
+| `app/assets/items/` | Art for things that appear in her room (empty for now; hand-drawn stand-ins are used) | transparent PNG |
+
+All six poses must stay the **same size with Rika in exactly the same place**, because the app swaps them in place. A frame that is shifted by even a few pixels makes her jump. The blink and talk frames only differ from `rika_base.png` in the eyes or the mouth.
+
+The room changes with the phone's clock: morning 6:00 to 17:00, sunset 17:00 to 20:00, night 20:00 to 6:00 (`phaseFor` in `app/lib/room.dart`). At sunset and night Rika gets a warm or blue tint (`tintFor`), so her sprites should be drawn in neutral daylight.
+
+To add art for a room item, put `app/assets/items/<id>.png` in place and add the id to `itemsWithArt` in `app/lib/room_items.dart`. The ids (`magazine_pc`, `crt_pc`, `modern_pc`, `sticky_pdf`, `penguin`, `cookbook`, `cassette`, `lights`) are in `roomItems()` in `app/lib/memory.dart`.
+
+Bigger source art lives in `art/` at the top of the repo; the browser room (`/room` on the PC server) uses `art/sprites/`, which is a slightly different set.
+
+### How expressions map to poses
+
+Each reply from Rika carries a hidden face tag: `calm`, `happy`, `curious` or `surprised` (the `Face` enum in `app/lib/api.dart`). `spriteFor()` in `app/lib/rika.dart` picks the pose:
+
+| Situation | Pose shown |
+| --- | --- |
+| calm | `rika_base` |
+| calm, blinking | `rika_base_blink` |
+| calm, talking | flips between `rika_talk_a` and `rika_base` (mouth open and closed) |
+| happy | `rika_exp_happy` |
+| curious | `rika_exp_curious`, blinking with `rika_base_blink` |
+| surprised | `rika_exp_surprised` |
+| asleep (PC off) | `rika_base_blink` (eyes closed), plus floating "z" letters |
+
+For now only the calm face blinks and talks, because the other expressions don't have their own blink and talk frames yet. Adding them (for example `rika_exp_happy_blink.png`, `rika_exp_happy_talk.png`) means adding the files to `_sprites` and a case to `spriteFor()`.
+
+The movement is all in `RikaView` (`app/lib/rika.dart`):
+
+- **Breathing:** a slow 3.6 second stretch (5.6 seconds while asleep), driven by `_breath`.
+- **Blinking:** every 2.2 to 5.4 seconds, eyes closed for 130 ms (`_scheduleBlink`).
+- **Talking:** the mouth flips every 100 to 190 ms while a reply is shown (`_syncMouth`). How long she talks depends on the reply length (`_say` in `app/lib/home.dart`).
+- **Hop:** a big bounce and a small one when tapped (`_hop`).
+- **Back to calm:** strong expressions relax to calm after 6 seconds (`_say` in `app/lib/home.dart`).
+
+All poses are stacked and stay loaded; only the opacity changes. That keeps swaps instant with no flicker, so keep it that way when adding poses.
+
 ## Browser demo
 
 `demo/index.html`: Rika stands in her room, blinks, moves her mouth while talking, and remembers words you teach her. Serve the repo root and open it: `python -m http.server 8765`, then http://127.0.0.1:8765/demo/
