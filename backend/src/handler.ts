@@ -10,6 +10,8 @@ export interface HandlerOptions {
   maxHistory: number;
   /** Optional extra GET routes (the local server's test page). */
   extraGet?: Record<string, () => Response>;
+  /** Optional extra POST routes, behind the same token check (the local server's room). */
+  extraPost?: Record<string, (body: any) => Promise<Response>>;
   log?: (msg: string) => void;
 }
 
@@ -35,7 +37,7 @@ function sameToken(a: string | null, b: string): boolean {
   return diff === 0;
 }
 
-async function chat(o: HandlerOptions, body: any) {
+export async function chat(o: HandlerOptions, body: any) {
   const memory: Memory = { ...emptyMemory(), ...(body?.memory ?? {}) };
   const history = cleanHistory(body?.history, o.maxHistory);
   const message = typeof body?.message === "string" ? body.message.trim().slice(0, 2000) : "";
@@ -52,7 +54,7 @@ async function chat(o: HandlerOptions, body: any) {
   return json(parseReply(text));
 }
 
-async function reflect(o: HandlerOptions, body: any) {
+export async function reflect(o: HandlerOptions, body: any) {
   const memory: Memory = { ...emptyMemory(), ...(body?.memory ?? {}) };
   const transcript = cleanHistory(body?.transcript, 30);
   if (transcript.length === 0) return json(parseReflection(""));
@@ -100,6 +102,8 @@ export async function handle(request: Request, o: HandlerOptions): Promise<Respo
   try {
     if (url.pathname === "/chat") return await chat(o, body);
     if (url.pathname === "/reflect") return await reflect(o, body);
+    const extra = o.extraPost?.[url.pathname];
+    if (extra) return await extra(body);
     return json({ error: "not found" }, 404);
   } catch (err) {
     if (err instanceof BrainError) {
