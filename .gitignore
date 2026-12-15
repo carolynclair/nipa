@@ -1,1 +1,6 @@
 art/candidates/
+node_modules/
+.wrangler/
+.dev.vars
+backend/nipa.config.json
+backend/rika-memory.json*
