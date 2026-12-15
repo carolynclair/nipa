@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { claudeBrain, ollamaBrain, type Brain } from "./brain.ts";
 import { loadConfig, type LocalConfig } from "./config.ts";
-import { handle } from "./handler.ts";
+import { handle, type HandlerOptions } from "./handler.ts";
+import { createRoom } from "./room.ts";
+import { roomRoutes } from "./roompage.ts";
 import { TEST_PAGE } from "./testpage.ts";
 
 const MAX_BODY = 1_000_000; // 1 MB is far more than any memory + history
@@ -33,14 +35,16 @@ async function readBody(req: IncomingMessage): Promise<Buffer | null> {
   return Buffer.concat(chunks);
 }
 
-export function startServer(c: LocalConfig, brain: Brain, log: (m: string) => void = (m) => console.log(m)) {
-  const opts = {
+export function startServer(c: LocalConfig, brain: Brain, log: (m: string) => void = (m) => console.log(m), memoryPath?: string) {
+  const opts: HandlerOptions = {
     brain,
     appToken: c.appToken,
     maxHistory: c.maxHistory,
     log,
-    extraGet: { "/": () => new Response(TEST_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } }) },
+    extraGet: { ...roomRoutes(), "/": () => new Response(TEST_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } }) },
   };
+  const room = createRoom(opts, memoryPath);
+  opts.extraPost = room.routes;
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const started = Date.now();
     try {
@@ -62,6 +66,7 @@ export function startServer(c: LocalConfig, brain: Brain, log: (m: string) => vo
       res.end('{"error":"server"}');
     }
   });
+  server.on("close", room.close);
   server.listen(c.port, c.host);
   return server;
 }
@@ -71,7 +76,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const configPath = process.env.NIPA_CONFIG ?? resolve(dirname(fileURLToPath(import.meta.url)), "..", "nipa.config.json");
   const { config, created } = loadConfig(configPath);
   const brain = makeBrain(config);
-  const server = startServer(config, brain);
+  const memoryPath = process.env.NIPA_MEMORY ?? resolve(dirname(configPath), "rika-memory.json");
+  const server = startServer(config, brain, undefined, memoryPath);
   server.on("listening", async () => {
     const url = `http://${config.host}:${config.port}`;
     console.log(`Rika's server is listening on ${url}`);
@@ -79,7 +85,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(`Config: ${configPath}${created ? " (just created, with a new app token)" : ""}`);
     // Only shown once, so it doesn't sit in logs. It's always in the config file.
     if (created) console.log(`App token (paste into the app): ${config.appToken}`);
-    console.log(`Try her in a browser: ${url}/`);
+    console.log(`Her memory: ${memoryPath}`);
+    console.log(`Visit her in a browser: ${url}/room`);
     const h = await brain.health();
     console.log(h.ready ? "Rika is awake. Nipah~!" : `Not ready yet: ${h.detail}`);
   });
