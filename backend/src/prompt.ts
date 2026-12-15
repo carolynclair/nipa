@@ -82,7 +82,12 @@ const STATE_RE = /<state\s+face="([a-z]+)"\s+activity="([^"]{0,60})"\s*\/>/i;
 /** Splits Rika's text into the visible reply and her hidden face/activity tag. */
 export function parseReply(raw: string): ParsedReply {
   const m = raw.match(STATE_RE);
-  const reply = raw.replace(STATE_RE, "").replace(/<\/?state[^>]*>/gi, "").trim();
+  const reply = raw
+    .replace(STATE_RE, "")
+    .replace(/<\/?state[^>]*>/gi, "")
+    .trim()
+    .replace(/^rika\s*:\s*/i, "") // small local models sometimes prefix their own name
+    .trim();
   let face: Face = "calm";
   let activity = "listening to you";
   if (m) {
@@ -108,6 +113,27 @@ export const REFLECT_SYSTEM = `You maintain the memory of Rika, a girl from a 19
 }
 Rules for concepts: "name" is a short lowercase noun ("pdf", "linux"). "explanation" is how RIKA now understands it, in her childlike words, one sentence. "level" is her new understanding 1-5: a single mention is 1, a clear explanation is 2, repeated or deeper teaching raises it by at most 1 from her current level. Include a concept only if it came up in this conversation. Don't repeat facts already known.
 Rules for wonders: each is one short, cute question Rika would ask next time about something the user cares about or taught her, that the conversation left open. Make them specific and match her understanding level ("Does the penguin computer thing have real penguins inside?" at level 1, "Can a PDF hold pictures too, or only words?" at level 3). Don't include questions that were already answered.`;
+
+/** The reflection shape as a JSON schema, so local models (Ollama) are forced to follow it. */
+export const REFLECTION_SCHEMA = {
+  type: "object",
+  properties: {
+    userName: { type: ["string", "null"] },
+    newFacts: { type: "array", items: { type: "string" } },
+    concepts: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { name: { type: "string" }, explanation: { type: "string" }, level: { type: "integer" } },
+        required: ["name", "explanation", "level"],
+      },
+    },
+    interests: { type: "object", additionalProperties: { type: "number" } },
+    episode: { type: "string" },
+    wonders: { type: "array", items: { type: "string" } },
+  },
+  required: ["userName", "newFacts", "concepts", "interests", "episode", "wonders"],
+} as const;
 
 export interface Reflection {
   userName: string | null;

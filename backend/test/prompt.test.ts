@@ -53,3 +53,7 @@ test("wonders are parsed, capped at two, and shown in the memory block", () => {
   assert.match(block, /greeted them and asked/);
   assert.doesNotMatch(memoryBlock(emptyMemory()), /wondering about/);
 });
+
+test("parseReply drops a 'Rika:' prefix that small models sometimes add", () => {
+  assert.equal(parseReply('Rika: Nipah~!\n<state face="happy" activity="waving"/>').reply, "Nipah~!");
+});

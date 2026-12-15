@@ -5,8 +5,9 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "local": "node --experimental-strip-types --no-warnings src/local.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-strip-types test/*.test.ts"
+    "test": "node --test --experimental-strip-types --no-warnings test/*.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "latest"
@@ -14,6 +15,10 @@
   "devDependencies": {
     "@cloudflare/workers-types": "latest",
     "typescript": "latest",
-    "wrangler": "latest"
+    "wrangler": "latest",
+    "@types/node": "latest"
+  },
+  "engines": {
+    "node": ">=22.6"
   }
 }
